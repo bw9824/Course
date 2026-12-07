@@ -73,7 +73,10 @@ assign out_mealy = ~P & ((ps == U) | H);   // (ps==L & H & ~P) | (ps==U & ~P)
 ![EEP535_W7_asm_ex2|330](HW/Picture/EEP535_W7_asm_ex2.png)
 
 ### Example #3: threeOnes (out = 1 iff the last 3 inputs were all 1)
-- States = how many 1s in a row (00, 01, 10). Mealy output in S10 when in = 1.
+- Class version: **Moore**, 4 states = how many 1s in a row: **S0 → S1 → S11 → S111**.
+- Each state: `in = 1` → next state; `in = 0` → back to S0.
+- S111 holds the Moore output **out = 1** in its state box and stays there while `in = 1`.
+- (A Mealy version needs only 3 states: put `out = 1` in an oval on the `in = 1` exit of S11.)
 
 ![EEP535_W7_asm_threeOnes|330](HW/Picture/EEP535_W7_asm_threeOnes.png)
 
@@ -144,6 +147,28 @@ assign out_mealy = ~P & ((ps == U) | H);   // (ps==L & H & ~P) | (ps==U & ~P)
 - `set_F = P1·P0` (= P1, since 10 is unused)
 - `clr_A_F = P1'·P0'·Start`, `incr_A = P1'·P0`
 
+**Controller in SystemVerilog (written in class)**
+```systemverilog
+enum logic [1:0] {S_idle, S_count, S_F = 2'b11} ps, ns;
+
+always_ff @(posedge clk)
+  if (~reset_b) ps <= S_idle;          // active-low reset
+  else          ps <= ns;
+
+always_comb
+  case (ps)
+    S_idle:  ns = Start     ? S_count : S_idle;
+    S_count: ns = (A2 & A3) ? S_F     : S_count;
+    S_F:     ns = S_idle;
+  endcase
+
+assign set_E   = (ps == S_count) & A2;    // outputs
+assign clr_E   = (ps == S_count) & ~A2;
+assign set_F   = (ps == S_F);
+assign clr_A_F = (ps == S_idle) & Start;
+assign incr_A  = (ps == S_count);
+```
+
 ## 7. Registers
 - **Register:** n flip-flops sharing a clock → holds an n-bit value.
 - **Controlled register:**
@@ -156,7 +181,16 @@ assign out_mealy = ~P & ((ps == U) | H);   // (ps==L & H & ~P) | (ps==U & ~P)
 - Per bit: `D_i = Reset' · (Load ? D_i : Q_i)` → a MUX in front of each DFF (enable on the D side, not on the clock).
 
 ### Shift register
-- DFFs in a chain: `In → Q3 → Q2 → Q1 → Q0 → Out`, one position per clock.
+- DFFs in a chain: `In → Q0 → Q1 → Q2 → Q3 → Out`, one position per clock.
+
+| clk | In | Q0 | Q1 | Q2 | Q3 / Out |
+|---|---|---|---|---|---|
+| 0 | I0 | X | X | X | X |
+| 1 | I1 | I0 | X | X | X |
+| 2 | I2 | I1 | I0 | X | X |
+| 3 | I3 | I2 | I1 | I0 | X |
+| 4 | … | I3 | I2 | I1 | I0 |
+- After 4 clocks the first input I0 reaches the output.
 - **Parallel vs. serial transfer:** parallel = all bits in one clock; serial = 1 bit per clock on 1 wire (shift register converts).
 - **Shift register with parallel load:**
 
@@ -170,6 +204,25 @@ assign out_mealy = ~P & ((ps == U) | H);   // (ps==L & H & ~P) | (ps==U & ~P)
 ## 8. Counters
 - Register that goes through a fixed state sequence. n-bit binary counter: 0 … 2ⁿ − 1. Up = +1, down = −1.
 - 3-bit up counter: 000 → 001 → … → 111 → 000.
+
+**Binary up-counter implementation (class)**
+
+| PS2 PS1 PS0 | NS2 NS1 NS0 |
+|---|---|
+| 000 | 001 |
+| 001 | 010 |
+| 010 | 011 |
+| 011 | 100 |
+| 100 | 101 |
+| 101 | 110 |
+| 110 | 111 |
+| 111 | 000 |
+- From the K-maps:
+	- `NS0 = PS0'`
+	- `NS1 = PS1 ⊕ PS0`
+	- `NS2 = PS2 ⊕ (PS1·PS0)`
+- General rule: **`NS(n−1) = PS(n−1) ⊕ (PS(n−2) · … · PS0)`**. A bit flips when all lower bits are 1.
+- Complex counter (class drawing): each bit has a MUX in front of its DFF choosing hold / count (the XOR above) / 0 / parallel input D.
 - **Complex binary counter:**
 
 | Load | Count | Action |

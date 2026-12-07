@@ -87,6 +87,18 @@
 - **Adjacency wraps around**: left edge ↔ right edge, top ↔ bottom (a torus). The 4 corners are adjacent too.
 - More than 4 variables → computer tools.
 
+**Examples (3-variable K-maps, rows C = 0 / 1, columns AB = 00 01 11 10)**
+```
+F    AB→ 00 01 11 10    F' (1s and 0s swapped) AB→ 00 01 11 10
+C=0       1  0  0  1    C=0                         0  1  1  0
+C=1       0  0  1  1    C=1                         1  1  0  0
+```
+- F = `A'B'C' + AB'C' + AB'C + ABC`
+	- The two 1s in row C = 0 sit in columns 00 and 10, which **wrap around** → `B'C'`.
+	- The two 1s in row C = 1, columns 11 and 10 → `AC`.
+	- **F = AC + B'C'**.
+- F': circle the **1s** of the swapped map → `BC'` (C = 0, columns 01 and 11) and `A'C` (C = 1, columns 00 and 01) → **F' = BC' + A'C**.
+
 ![EEP535_W3_kmap_layout|650](HW/Picture/EEP535_W3_kmap_layout.png)
 
 **Rules**
@@ -227,4 +239,31 @@ AB→  00 01 11 10          AB→  00 01 11 10
 ```
 - **Tie = A'B'C'D' + BD + AC**
 - **Winner = A'D + AD' + BC**
+
+## 13. Case Study: Seven-Segment Display
+- Segments **L0 … L6** (L0 top, L1 upper right, L2 lower right, L3 bottom, L4 lower left, L5 upper left, L6 middle).
+- Input: a 4-bit BCD value `B3 B2 B1 B0` = 0…9; output: 7 segment bits.
+- The DE1-SoC segments are **active low**: 0 = segment on. Written in class as `7'b1000000` for "0" (all segments on except L6; bit order L6 … L0).
+- Sized literal: `7'b…` = 7 bits written in binary (e.g. `10'b1101110110` = 10 bits).
+
+**`case` statement**
+```systemverilog
+module seven_seg (bcd, segs);
+  input  logic [3:0] bcd;
+  output logic [6:0] segs;
+  always_comb
+    case (bcd)
+      //          abc_defg
+      0: segs = 7'b011_1111;
+      1: segs = 7'b000_0110;
+      // ... 2–9
+      default: segs = 7'bX;     // avoid incomplete assignments (no latch)
+    endcase
+endmodule
+```
+- Easier to read than many `if / else` statements.
+- Must be inside an `always` block.
+- Each case has an implied C-style `break`.
+- Always add `default`; otherwise some inputs leave `segs` unassigned → the tool infers a latch.
+
 

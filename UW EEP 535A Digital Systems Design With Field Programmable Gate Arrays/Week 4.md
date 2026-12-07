@@ -40,16 +40,17 @@ A=1           0  0  0  1        A=1         0  0  1  0
 **Ans:** `Accept = ABC'`, `Long = ABC`
 
 ## 3. Example: Logical Function Unit
-Compute AND / OR / XOR of A and B, chosen by control lines C1 C0 (a mini Arithmetic Logic Unit (ALU), like the core of a CPU).
+Compute AND / OR / XOR of A and B, chosen by control lines C0 C1 (a mini Arithmetic Logic Unit (ALU), like the core of a CPU).
+- Class encoding (**C0 written first**): C0 C1 = 00 → AND, 01 → OR, 10 → XOR, 11 → unused.
 
-| C1C0 \ AB | 00  | 01  | 11  | 10  | F          |
+| C0C1 \ AB | 00  | 01  | 11  | 10  | F          |
 | --------- | --- | --- | --- | --- | ---------- |
 | 00        | 0   | 0   | 1   | 0   | A AND B    |
 | 01        | 0   | 1   | 1   | 1   | A OR B     |
 | 11        | X   | X   | X   | X   | unused (X) |
 | 10        | 0   | 1   | 0   | 1   | A XOR B    |
 
-- Using the don't cares: **`F = C0(A + B) + C1'AB + C1(A ⊕ B)`**
+- Grouped: **`F = C1(A + B) + C0'AB + C0(A ⊕ B)`**
 - Alternative structure: compute all three in parallel and pick with a **4:1 mux** driven by C1 C0 (easy in Verilog with `case`).
 
 ## 4. S-R Latch (NOR, Active High)
@@ -150,16 +151,17 @@ module stimulus;
   end
 endmodule
 ```
-Rising edges at 50, 150, 250, 350, 450:
+Rising edges at 50, 150, 250, … (period 100). Waveform: reset = 1 until 150, d = 1 from 250 to 350.
+- The testbench changes `d` and `reset` **at** a rising edge (`<=` right after `@(posedge clk)`), so the flip-flop at that same edge still samples the **old** value.
 
-| Edge | reset | d | q after edge |
-|---|---|---|---|
-| 50 | 1 | 0 | 0 (reset) |
-| 150 | 0 | 0 | 0 |
-| 250 | 0 | 1 | **1** |
-| 350 | 0 | 0 | 0 |
-| 450 | 0 | 0 | 0 → `$stop` |
-- q changes **only at rising edges**, one cycle after d changes.
+| Rising edge | Value the FF samples | q after the edge |
+|---|---|---|
+| 50 | reset still X (not set yet) | X |
+| 150 | reset = 1 | 0 (reset) |
+| 250 | reset = 0, d = 0 (d rises at this same edge) | 0 |
+| 350 | d = 1 | **1** |
+| 450 | d = 0 | 0 |
+- q changes **only at rising edges**, one cycle after d changes: d is high 250–350, q is high 350–450.
 
 ## 10. Finite State Machine (FSM) Example: Odd Parity Checker
 Output 1 if an **odd** number of 1s has been seen **before** the current input.
@@ -197,7 +199,7 @@ Trace (start in Even):
 ## 12. Vending Machine
 - Gum after **≥ 10¢** ; one coin slot (N = nickel 5¢, D = dime 10¢); **no change**.
 - Inputs N, D (at most one per cycle), Reset. Output Open (`g`).
-- In class: a **Mealy** machine with only **2 states** → 1 DFF (`PS`).
+- **Mealy** machine with only **2 states** → 1 DFF (`PS`).
 	- S0 = 0¢ inserted (`PS = 0`), S1 = 5¢ inserted (`PS = 1`).
 	- No "10¢" state is needed: Open is a Mealy output, so it fires **in the same cycle** the coin that reaches 10¢ arrives, and the machine goes straight back to S0.
 
@@ -300,7 +302,7 @@ Output 1 when the last three inputs are `1 0 1` (overlaps allowed). Mealy machin
 - Implementation: 3 states → 2 DFFs; or Verilog with `enum {S0, S1, S2}` and `assign out = (ps == S2) & in;`.
 
 ![EEP535_W4_string101|600](HW/Picture/EEP535_W4_string101.png)
-- Professor's handwritten gate-level solution, encoding **S0 = 00, S1 = 10 (PS1 = 1), S2 = 01 (PS0 = 1)**:
+- Gate-level solution, encoding **S0 = 00, S1 = 10 (PS1 = 1), S2 = 01 (PS0 = 1)**:
 
 | PS1 PS0 | in = 0 → NS1 NS0 / out | in = 1 → NS1 NS0 / out |
 |---|---|---|
@@ -308,47 +310,3 @@ Output 1 when the last three inputs are `1 0 1` (overlaps allowed). Mealy machin
 | 10 (S1) | 01 / 0 | 10 / 0 |
 | 01 (S2) | 00 / 0 | 10 / 1 |
 - From the K-maps: **NS1 = in**, **NS0 = PS1·in'**, **out = PS0·in** → 2 DFFs + 1 AND + 1 inverter.
-
-## 15. Traffic Light Controller
-Highway crossed by a rarely used farm road. Sensor **C** = car waiting on farm road. Interval timer: **TS** (short, yellow) and **TL** (long, green) become true after a **START** and stay true until the next START.
-
-| Input | Meaning | Output | Meaning |
-|---|---|---|---|
-| C | Car on farm road | HG, HY, HR | Highway green/yellow/red |
-| TS | Short interval expired | FG, FY, FR | Farm green/yellow/red |
-| TL | Long interval expired | START | Restart the timer |
-
-States and transitions:
-
-| State | Lights | Stay while | Go to (and assert START) |
-|---|---|---|---|
-| **HG** | HG, FR | `TL' + C'` | **HY** when `TL·C` (highway had its minimum green AND a car waits) |
-| **HY** | HY, FR | `TS'` | **FG** when `TS` |
-| **FG** | HR, FG | `TL'·C` | **FY** when `TL + C'` (time's up OR no more cars) |
-| **FY** | HR, FY | `TS'` | **HG** when `TS` |
-
-![EEP535_W5_traffic_light|650](HW/Picture/EEP535_W5_traffic_light.png)
-- Professor's handwritten note: solving this state diagram in class gave **+4/+5 points on the midterm** — know it.
-
-## 16. `=` vs `<=`
-- `=` **blocking**: assigns immediately, in order (like C).
-- `<=` **non-blocking**: first evaluate **all** right-hand sides, then update everything **simultaneously** at the end of the step (like real flip-flops).
-
-```systemverilog
-// swap1: blocking                // swap2: non-blocking
-val0 = val1;                      val0 <= val1;
-val1 = val0;                      val1 <= val0;
-out  = val1;                      out  <= val1;
-```
-
-| | swap1 (`=`) | swap2 (`<=`) |
-|---|---|---|
-| val0 | old val1 | old val1 |
-| val1 | **old val1** (already overwritten) → no swap ❌ | old val0 → **real swap** ✔ |
-| out | old val1 | old val1 |
-
-**Rules in practice**
-- `=` in combinational logic (`always_comb`, `assign`)
-- `<=` in sequential logic (`always_ff @(posedge clk)`)
-- **Never mix** them in one always block
-- Each variable is written in **only one** always block

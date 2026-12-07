@@ -44,9 +44,8 @@ endmodule
 ### Decoder as general logic
 - A decoder already makes **every minterm** → `F = OR of the outputs where F = 1` (decoder + one OR gate = any function).
 - Slide: `F = WXZ + YZ` with a 4:16 decoder (S3 S2 S1 S0 = W X Y Z).
-  > ⚠️ The overbars in Week6-WEB.pdf are misplaced; worked below **as printed** — redo with the bars from class.
   - `WXZ` → 1101 (13), 1111 (15); `YZ` → 0011 (3), 0111 (7), 1011 (11), 1111 (15)
-  - `F = D3 + D7 + D11 + D13 + D15` (one 5-input OR)
+  - `F = D3 + D7 + D11 + D13 + D15` (one 5-input OR); the class circled exactly these outputs: 3, 7, 11, 13, 15.
 
 ## 3. Encoder
 - Inverse of a decoder: 2^N inputs (only **one** asserted) → N-bit ID of the active input.
@@ -142,8 +141,7 @@ assign F = D[S];      // logic [3:0] D; logic [1:0] S;
 - **2^N:1 MUX, N variables on the selects:** data input i = F's value for minterm i (0 or 1) → the truth table is wired in.
 - **2^(N−1):1 MUX:** put N−1 variables on the selects; each data input is a function of the last variable: **0, 1, Z or Z'**.
 - Slide: `F = XYZ + YZ` with an 8:1 MUX (S2 S1 S0 = X Y Z), then with a 4:1 MUX (S1 S0 = X Y).
-  > ⚠️ Overbars misplaced in the PDF; worked **as printed** (`XYZ + YZ = YZ`) — redo with the bars from class.
-  - 8:1: inputs 3 (011) and 7 (111) = 1, all others = 0
+  - 8:1: inputs 3 (011) and 7 (111) = 1, all others = 0 (class: data inputs 0,0,0,1,0,0,0,1)
   - 4:1: XY = 00 → `0`, 01 → `Z`, 10 → `0`, 11 → `Z`
   - Method for each XY pair: look at the two rows (Z = 0, Z = 1) → `00 → 0`, `11 → 1`, `01 → Z`, `10 → Z'`.
 - Professor's version in class (handwritten): since `XYZ + YZ = YZ`, put **Y Z on the 4:1 selects** and the data inputs are just `0, 0, 0, 1` → F = YZ. The 8:1 version is exactly a **LUT** (look-up table) — this is how an FPGA implements any function.

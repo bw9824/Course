@@ -1,25 +1,39 @@
 # Traffic Light, Flip-Flop Realities, Number Systems, Adders, Two's Complement
 
-## 1. Traffic Light Controller — State Diagram
-Problem recap: highway crossed by a little-used farm road. **C** = car on farm road. Timer gives **TS** (short, yellow) and **TL** (long, green) after a **START**; they stay true until the next START.
+## 1. Traffic Light Controller
+**Problem** (posted at the end of Week 4, solved in class this week):
+- A busy highway is crossed by a little-used farm road. Sensor **C** = a car is waiting on the farm road.
+- No car → the highway stays green.
+- Car waiting → highway goes Green → Yellow → Red, and the farm road turns green. The farm road stays green only while cars are there, and never longer than a set interval. Then farm goes Green → Yellow → Red and the highway turns green again.
+- Even if farm cars keep waiting, the highway gets at least a set interval of green.
+- Interval timer: after a **START** it raises **TS** (short, for yellow) and **TL** (long, for green). They stay true until the next START or reset.
+- Professor's handwritten note: everyone who solved this state diagram in class got **+4 points on the midterm** (the Week 4 slide said +5) — know it.
 
-| Symbol | Full name      |
-| ------ | -------------- |
-| **HG** | Highway Green  |
-| **HY** | Highway Yellow |
-| **HR** | Highway Red    |
-| **FG** | Farm Green     |
-| **FY** | Farm Yellow    |
-| **FR** | Farm Red       |
-| **ST** | Start Timer    |
+| Input | Meaning | Output | Meaning |
+|---|---|---|---|
+| C | Car on farm road | HG, HY, HR | Highway green / yellow / red |
+| TS | Short interval expired | FG, FY, FR | Farm green / yellow / red |
+| TL | Long interval expired | ST (START) | Restart the timer |
+
+**States and transitions**
+
+| State | Lights | Stay while | Go to (and assert ST) |
+|---|---|---|---|
+| **HG** | HG, FR | `TL' + C'` | **HY** when `C·TL` |
+| **HY** | HY, FR | `TS'` | **FG** when `TS` |
+| **FG** | HR, FG | `TL'·C` | **FY** when `C' + TL` |
+| **FY** | HR, FY | `TS'` | **HG** when `TS` |
 - Reset → **HG**.
 - **HG → HY uses AND** (`C & TL`): the highway keeps green for **at least** TL, even if a car is already waiting.
 - **FG → FY uses OR** (`C' + TL`): the farm road is green **at most** TL, and ends early if no car is left.
 - **ST appears only on arrows that change state** → the timer restarts for the next interval.
-- Mealy convention: the lights on an arrow are the lights of the **next** state. Outputs depend on the present state and the inputs, so the lights switch as soon as the condition is true, without waiting for the clock edge.
-- A version with the lights in the circles and only ST on the arrows (the textbook version) has the same transitions, but its lights change one clock later, when the state register updates.
-![EEP535_W5_mealy_moore_timing|650](HW/Picture/EEP535_W5_mealy_moore_timing.png)
+
 ![EEP535_W5_traffic_light|650](HW/Picture/EEP535_W5_traffic_light.png)
+
+**Mealy vs Moore version**
+- Class diagram (Mealy): the lights on an arrow are the lights of the **next** state. Outputs depend on the present state and the inputs, so the lights switch as soon as the condition is true, without waiting for the clock edge.
+- Textbook version (lights in the circles, only ST on the arrows): same transitions, but the lights change one clock later, when the state register updates.
+![EEP535_W5_mealy_moore_timing|650](HW/Picture/EEP535_W5_mealy_moore_timing.png)
 
 ```systemverilog
 enum logic [1:0] {HG_S, HY_S, FG_S, FY_S} ps, ns;
@@ -41,10 +55,29 @@ always_ff @(posedge clk)
   if (reset) ps <= HG_S; else ps <= ns;
 ```
 
-## 2. `=` vs `<=` (review)
-- `=` blocking (immediate, in order) → **combinational**: `always_comb`, `assign`.
-- `<=` non-blocking (evaluate all right-hand sides, then update together) → **sequential**: `always_ff @(posedge clk)`.
-- **Never mix** in one always block; **each variable written in only one** always block !!!
+## 2. `=` vs `<=`
+- `=` **blocking**: assigns immediately, in order (like C).
+- `<=` **non-blocking**: first evaluate **all** right-hand sides, then update everything **simultaneously** at the end of the step (like real flip-flops).
+
+```systemverilog
+// swap1: blocking                // swap2: non-blocking
+val0 = val1;                      val0 <= val1;
+val1 = val0;                      val1 <= val0;
+out  = val1;                      out  <= val1;
+```
+
+| | swap1 (`=`) | swap2 (`<=`) |
+|---|---|---|
+| val0 | old val1 | old val1 |
+| val1 | **old val1** (already overwritten) → no swap ❌ | old val0 → **real swap** ✔ |
+| out | old val1 | old val1 |
+- In swap2 the two registers really exchange values every clock, and `out` gets the **current** (old) val1.
+
+**Rules in practice**
+- `=` in combinational logic (`always_comb`, `assign`).
+- `<=` in sequential logic (`always_ff @(posedge clk)`).
+- **Never mix** them in one always block.
+- Each variable is written in **only one** always block !!!
 - Typical FSM split: `always_comb` for output logic, `always_comb` for next-state logic, `always_ff` for `ps <= ns`.
 
 ## 3. Flip-Flop Reality 1: Never Gate the Clock

@@ -46,6 +46,22 @@ Verilog ──► FPGA CAD tools (Quartus) ──► bitstream ──► downloa
 
 First decide **what** the circuit must do, treating it as a black box; write every input combination and the output.
 
+Inputs A, B, C → Out. The table filled in during class:
+
+| A | B | C | Out |
+|---|---|---|---|
+| 0 | 0 | 0 | 0 |
+| 0 | 0 | 1 | 1 |
+| 0 | 1 | 0 | 0 |
+| 0 | 1 | 1 | 1 |
+| 1 | 0 | 0 | 1 |
+| 1 | 0 | 1 | 1 |
+| 1 | 1 | 0 | 1 |
+| 1 | 1 | 1 | 1 |
+
+- `Out = A'B'C + A'BC + A` (the four A = 1 rows collapse to just `A`).
+- It simplifies further: `A'B'C + A'BC = A'C`, and `A + A'C = A + C`.
+
 **Odd parity**: Out = 1 when an **odd number** of inputs are 1.
 
 | A | B | C | Out |
