@@ -20,8 +20,8 @@
 - **mux4_1** picks exactly one of four inputs: `{sel1, sel0}` = 00 → i00, 01 → i01, 10 → i10, 11 → i11.
 - Built as a tree of three mux2_1: m0, m1 choose inside each pair with `sel0`, m chooses between the pairs with `sel1`.
 - Testbench loops over all 64 combinations of `{sel1, sel0, i00, i01, i10, i11}`.
-![[personal_note/美國留學 & 生活/UW/課程/EEP 535 A/Picture/EEP535_Lab1_mux2_1.png|501]]
-![[personal_note/美國留學 & 生活/UW/課程/EEP 535 A/Picture/EEP535_Lab1_mux4_1.png|500]]
+![[EEP535_Lab1_mux2_1.png|501]]
+![[EEP535_Lab1_mux4_1.png|500]]
 ```systemverilog
 module mux2_1(out, i0, i1, sel);
 	output logic out;
@@ -169,7 +169,7 @@ endmodule
 | C=1        | 0 | 1 | X | 1 |
 - `Discounted = P + UC`
 - Total **5 gates**: NOT, AND, NOR (Stolen) + AND, OR (Discounted).
-![[personal_note/美國留學 & 生活/UW/課程/EEP 535 A/Picture/EEP535_Lab1_2.2_schematic.png|550]]
+![[EEP535_Lab1_2.2_schematic.png|550]]
 ```systemverilog
 module DE1_SoC (HEX0, HEX1, HEX2, HEX3, HEX4, HEX5, KEY, LEDR, SW);
 	output logic [6:0] HEX0, HEX1, HEX2, HEX3, HEX4, HEX5;
@@ -222,7 +222,7 @@ endmodule
 - `seg7` outputs 1 = segment on, but HEX is **active-low** → invert in the top level (`HEX0 = ~ones`), keep seg7 unchanged.
 - Each digit: values 0–9 shown, 10–15 → `default: 7'bX` (don't care).
 - Testbench: 16 values on SW[3:0] with tens = 0, then 16 values on SW[7:4] with ones = 0 (32 cases = demo).
-![[personal_note/美國留學 & 生活/UW/課程/EEP 535 A/Picture/EEP535_Lab1_seg7_map.png|260]]
+![[EEP535_Lab1_seg7_map.png|260]]
 ```systemverilog
 module seg7 (bcd, leds);
 	input logic [3:0] bcd;
@@ -300,7 +300,7 @@ endmodule
 - Products: SOFA 000, CUP 001, SOAP 011, OIL 100, FUEL 101, CAP 110.
 - Same bit order as seg7 (bit 0 = top … bit 6 = middle), 1 = lit, top level inverts.
 - "I" uses the two **left** vertical segments so it isn't read as "1".
-![[personal_note/美國留學 & 生活/UW/課程/EEP 535 A/Picture/EEP535_Lab1_3.2_upc_display.png|550]]
+![[EEP535_Lab1_3.2_upc_display.png|550]]
 ```systemverilog
 module upc_display (U, P, C, h5, h4, h3, h2, h1, h0);
 	input  logic U, P, C;

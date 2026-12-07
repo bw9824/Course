@@ -20,6 +20,8 @@
 | 1 0   | 0 1 0 0 |
 | 1 1   | 1 0 0 0 |
 - `D0 = S1'S0'`, `D1 = S1'S0`, `D2 = S1S0'`, `D3 = S1S0`
+
+![[EEP535_W6_decoder_2to4.png|550]]
 - **Enable (active high):** En = 0 → all outputs 0; En = 1 → normal decoder → `Di = En · mi`.
 ```systemverilog
 module enDecoder2_4 (out, in, enable);
@@ -37,7 +39,7 @@ endmodule
 
 ### Decoder expansion (4:16 from 2:4)
 - First 2:4 decoder (S3S2) picks **which** second-level decoder is enabled; four 2:4 decoders (S1S0) pick the output inside the group → **5 decoders**.
-![[personal_note/美國留學 & 生活/UW/課程/EEP 535 A/Picture/EEP535_W6_decoder_4to16.png|500]]
+![[EEP535_W6_decoder_4to16.png|500]]
 
 ### Decoder as general logic
 - A decoder already makes **every minterm** → `F = OR of the outputs where F = 1` (decoder + one OR gate = any function).
@@ -92,6 +94,8 @@ endmodule
 - `A1 = D3 + D2`
 - `A0 = D3 + D2'·D1` (D1 only counts if D2 is off)
 - `Valid = D3 + D2 + D1 + D0`
+
+![[EEP535_W6_priority_encoder.png|550]]
 ```systemverilog
 module priorityEncoder4_2 (out, in, valid);
   output logic [1:0] out;
@@ -124,13 +128,15 @@ endmodule
 | 1 0 | D2 |
 | 1 1 | D3 |
 - `F = S1'S0'·D0 + S1'S0·D1 + S1S0'·D2 + S1S0·D3` (decoder minterms AND data, then OR)
+
+![[EEP535_W6_mux_4to1.png|600]]
 ```systemverilog
 assign F = D[S];      // logic [3:0] D; logic [1:0] S;
 ```
 
 ### MUX expansion (16:1 from 4:1)
 - Four 4:1 MUXes (S1S0) pick inside each group of 4, one 4:1 MUX (S3S2) picks the group → **5 MUXes**.
-![[personal_note/美國留學 & 生活/UW/課程/EEP 535 A/Picture/EEP535_W6_mux_16to1.png|450]]
+![[EEP535_W6_mux_16to1.png|450]]
 
 ### MUX as general logic
 - **2^N:1 MUX, N variables on the selects:** data input i = F's value for minterm i (0 or 1) → the truth table is wired in.

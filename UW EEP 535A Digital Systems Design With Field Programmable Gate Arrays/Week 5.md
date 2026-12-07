@@ -18,15 +18,7 @@ Problem recap: highway crossed by a little-used farm road. **C** = car on farm r
 - **ST appears only on arrows that change state** → the timer restarts for the next interval.
 - Mealy convention: the lights on an arrow are the lights of the **next** state. Outputs depend on the present state and the inputs, so the lights switch as soon as the condition is true, without waiting for the clock edge.
 - A version with the lights in the circles and only ST on the arrows (the textbook version) has the same transitions, but its lights change one clock later, when the state register updates.
-```
-clock edge:        ↑              ↑              ↑
-C:          ___________┌────────────────────────
-state:      ──── HG ──────────────┼──── HY ──────
-Mealy light:── G ──────┼─── Y ─────────────────── ← C change light change
-Moore light:── G ─────────────────┼─── Y ──────── ← wait clock edge to change
-                       ↑          ↑
-                condition true  state change
-```
+![[EEP535_W5_mealy_moore_timing.png|650]]
 ![[EEP535_W5_traffic_light.png|650]]
 
 ```systemverilog
@@ -60,6 +52,8 @@ always_ff @(posedge clk)
 - If **Enable changes while Clock is high**, C gets an **extra rising edge** or a **shortened pulse** → the FF captures at the wrong time (glitch clocks).
 - The AND gate adds delay, so this FF is clocked **later** than the others (**clock skew**).
 - ⚠️ **NEVER put a logic gate between the clock and a DFF's CLK input.**
+
+![[EEP535_W5_gated_clock.png|650]]
 - ✔ Correct enable: keep the clock clean and put the enable on the **data** path:
 ```systemverilog
 always_ff @(posedge clk)
@@ -72,13 +66,7 @@ always_ff @(posedge clk)
 - **Apply inputs right after the clock edge.** They then have almost a full period to propagate and settle before the next edge. (This is why testbenches change inputs at `@(posedge clk)` with `<=`.)
 
 ## 5. Tsetup, Thold, Clk→Q
-```
-D      ── can change ──X═══ stable ═══X── can change ──
-                       |<-Tsetup->|<-Thold->|
-Clock  ________________________/‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾
-                                  |<--Clk->Q-->|
-Q      ════ old value ════════════════════════X new value
-```
+![[EEP535_W5_setup_hold.png|600]]
 | Term | Meaning | Effect |
 |---|---|---|
 | **Tsetup** | Time D must be stable **before** the clock edge | Adds to the critical path (limits clock speed) |
@@ -95,6 +83,8 @@ Q      ════ old value ════════════════�
 | **2 DFFs in series** | ✔ Standard **synchronizer**: the first FF may go metastable, but it gets a full clock period to settle before the second FF samples it. The probability of failure becomes tiny. |
 | **2 DFFs in parallel** (same external input) | ❌ Worse: the two FFs can resolve to **different** values, so different parts of the circuit see inconsistent inputs. |
 - Lab 2 used exactly this: `KEY → DFF → DFF → userInput`.
+
+![[EEP535_W5_synchronizer.png|700]]
 
 ## 7. Number Systems
 **Positional value:** digit at position *i* (from the right, starting at 0) is worth `digit × Rⁱ`.
@@ -158,6 +148,8 @@ Q      ════ old value ════════════════�
 - **CO = AB + A·CI + B·CI** (majority: 1 when at least two inputs are 1)
 - Implementation: two half adders + an OR: `S = (A ⊕ B) ⊕ CI`, `CO = AB + CI(A ⊕ B)`.
 
+![[EEP535_W5_half_full_adder.png|750]]
+
 ## 11. Multi-Bit (Ripple-Carry) Addition
 - Chain N full adders: CO of bit *i* → CI of bit *i+1*; CI of bit 0 = 0.
 - The carry "ripples" from bit 0 to bit N−1 → delay grows with N (this is the critical path).
@@ -206,6 +198,8 @@ endmodule
 | 0001 | +1 | 1001 | −7 |
 | 0011 | +3 | 1101 | −3 |
 | 0111 | +7 | 1111 | −1 |
+
+![[EEP535_W5_twos_wheel.png|420]]
 
 ## 14. Overflow in Two's Complement
 Overflow happens when the true result does not fit in n bits:

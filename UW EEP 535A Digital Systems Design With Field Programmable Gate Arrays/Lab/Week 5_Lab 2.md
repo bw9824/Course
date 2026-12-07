@@ -24,7 +24,7 @@ Requirements: switches never both true, may change mid-pattern; RTL with `if` / 
 - Only 4 patterns ever appear → **state = LED pattern** (OUT 101, CENTER 010, RIGHT 001, LEFT 100) → `lights = ps`, no output logic, only 3 DFFs.
 - Every state needs an arrow for every switch setting (switches change mid-pattern). Reset → CENTER.
 - Size = (30 + 29) − (26 + 26) = **7** (4 ALUTs + 3 registers).
-![[personal_note/美國留學 & 生活/UW/課程/EEP 535 A/Picture/EEP535_Lab2_hazard_state.png|550]]
+![[EEP535_Lab2_hazard_state.png|550]]
 ```systemverilog
 module hazard_lights (clk, reset, wind, lights);
 	input  logic       clk, reset;
@@ -90,7 +90,7 @@ Requirements: run directly on `CLOCK_50`; light moves **once per press**, right 
 | normalLight | FSM, 2 states | 8 | one LED, resets OFF |
 | centerLight | FSM, 2 states | 1 | LEDR5, resets ON |
 | victory | FSM, 3 states | 1 | detect win, freeze, drive HEX0 |
-![[personal_note/美國留學 & 生活/UW/課程/EEP 535 A/Picture/EEP535_Lab2_tug_block.png|750]]
+![[EEP535_Lab2_tug_block.png|750]]
 - synchronizer: first DFF may go metastable, second gives it a full clock period to settle.
 ```systemverilog
 module synchronizer (clk, in, out);
@@ -107,7 +107,7 @@ endmodule
 
 ```
 - userInput: `out = (ps == RELEASED) & in` → 1 only in the first cycle of a press.
-![[personal_note/美國留學 & 生活/UW/課程/EEP 535 A/Picture/EEP535_Lab2_userInput_state.png|400]]
+![[EEP535_Lab2_userInput_state.png|400]]
 ```systemverilog
 module userInput (clk, reset, in, out);
 	input  logic clk, reset;
@@ -142,7 +142,7 @@ endmodule
 
 ```
 - normalLight / centerLight: arrive `NR·L·R' + NL·R·L'`, leave `L ⊕ R` (both pressed = cancel). End lights tie the missing neighbor to 0 → after a win all lights are OFF and stay OFF (frozen).
-![[personal_note/美國留學 & 生活/UW/課程/EEP 535 A/Picture/EEP535_Lab2_light_state.png|550]]
+![[EEP535_Lab2_light_state.png|550]]
 ```systemverilog
 module normalLight (Clock, Reset, L, R, NL, NR, lightOn);
 	input logic Clock, Reset;
@@ -187,7 +187,7 @@ endmodule
 
 ```
 - victory: P1 wins = `LEDR[1] & R & ~L`, P2 wins = `LEDR[9] & L & ~R`; P1WIN / P2WIN loop to themselves.
-![[personal_note/美國留學 & 生活/UW/課程/EEP 535 A/Picture/EEP535_Lab2_victory_state.png|400]]
+![[EEP535_Lab2_victory_state.png|400]]
 ```systemverilog
 module victory (clk, reset, L, R, leftEnd, rightEnd, hex);
 	input  logic       clk, reset;
@@ -280,8 +280,8 @@ endmodule
 ```
 - 3-bit LFSR `Q1 ← XNOR(Q2,Q3)`: 000 → 100 → 110 → 011 → 101 → 010 → 001 → 000 (7 states); 111 → 111 (lock-up).
 - 4-bit LFSR `Q1 ← XNOR(Q3,Q4)`: 15 states from 0000, 1111 locks up. → N-bit LFSR period = **2^N − 1** (10-bit: 1023).
-![[personal_note/美國留學 & 生活/UW/課程/EEP 535 A/Picture/EEP535_Lab2_lfsr3_state.png|350]]
-![[personal_note/美國留學 & 生活/UW/課程/EEP 535 A/Picture/EEP535_Lab2_lfsr4_state.png|400]]
+![[EEP535_Lab2_lfsr3_state.png|350]]
+![[EEP535_Lab2_lfsr4_state.png|400]]
 ```systemverilog
 module lfsr10 (clk, reset, q);
 	input  logic        clk, reset;

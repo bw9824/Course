@@ -4,11 +4,11 @@
 - RED: stay red until a car is waiting **and** the red interval is over (`C·T`) → GREEN, restart timer.
 - GREEN: stay green for one short interval (one car) → when `T`, back to RED, restart timer.
 - The red interval sets the metering rate (one car per red + green time).
-![[personal_note/美國留學 & 生活/UW/課程/EEP 535 A/Picture/EEP535_ICTE4_P1_ramp_meter.png|550]]
+![[EEP535_ICTE4_P1_ramp_meter.png|550]]
 
 ## Problem 2
 **Q:** In class we said we shouldn't put a logic gate on the clock input of a flipflop because of glitches. Does this fix the problem?
-![[personal_note/美國留學 & 生活/UW/課程/EEP 535 A/Picture/EEP535_ICTE4_P2_circuit_q.png|400]]
+![[EEP535_ICTE4_P2_circuit_q.png|400]]
 **Ans:** **No.** Enable is registered on the rising edge, so `T` changes **Clk→Q after the rising edge — while Clock is still 1** (AND gate open).
 - T rises → C rises late (Clk→Q after the real edge) → **clock skew**.
 - T falls → C = Clock·T gives a **narrow glitch pulse** (an extra edge even though Enable is already off).
@@ -31,7 +31,7 @@
 
 ## Problem 3
 **Q:** If gate delays are 1.0 ns each, Tsetup=0.5, Thold=1.5, Clk->Q=0.0, what is the best clock period for this computation?
-![[personal_note/美國留學 & 生活/UW/課程/EEP 535 A/Picture/EEP535_ICTE4_P3_circuit_q.png|500]]
+![[EEP535_ICTE4_P3_circuit_q.png|500]]
 **Ans:** Longest path X / Y → 3 ANDs → D:
 ```
 T ≥ Clk→Q + 3 × Tgate + Tsetup = 0.0 + 3.0 + 0.5 = 3.5 ns
@@ -67,7 +67,7 @@ T ≥ Clk→Q + 3 × Tgate + Tsetup = 0.0 + 3.0 + 0.5 = 3.5 ns
 
 ## Problem 7
 **Q:** If all gates have a delay of 1ns, how long does a 4-bit adder take to compute?
-![[personal_note/美國留學 & 生活/UW/課程/EEP 535 A/Picture/EEP535_ICTE4_P7_adder_q.png|550]]
+![[EEP535_ICTE4_P7_adder_q.png|550]]
 **Ans:** **7 ns** (ripple carry). Full adder: `S = A ⊕ B ⊕ CI` (1 gate, 1 ns), `CO = AB + A·CI + B·CI` (AND → OR, 2 ns).
 
 | Signal                         | Ready at |
@@ -81,9 +81,9 @@ T ≥ Clk→Q + 3 × Tgate + Tsetup = 0.0 + 3.0 + 0.5 = 3.5 ns
 
 ## Optional
 **Q:** An office building has an automatic lighting system based on motion sensors. An individual office light should be on if motion has been detected in the office within the last 5 minutes. Hallway lights should be on if any office lights on that hallway have been on, or any motion in the hallway detected, during the last 10 minutes. Design the system.
-![[personal_note/美國留學 & 生活/UW/課程/EEP 535 A/Picture/EEP535_ICTE4_opt_building_q.png|350]]
+![[EEP535_ICTE4_opt_building_q.png|350]]
 **Ans:** Break it into small FSMs + timers (like Problem 1):
 - **5 office FSMs** (A–E), each with its own 5-min timer: motion → light on + restart timer; light off only when the timer expires with no motion.
 - **1 hallway FSM** with a 10-min timer, triggered by `H = hallway motion + LightA + … + LightE` (office lights count while they are on).
-![[personal_note/美國留學 & 生活/UW/課程/EEP 535 A/Picture/EEP535_ICTE4_opt_office.png|500]]
-![[personal_note/美國留學 & 生活/UW/課程/EEP 535 A/Picture/EEP535_ICTE4_opt_hallway.png|550]]
+![[EEP535_ICTE4_opt_office.png|500]]
+![[EEP535_ICTE4_opt_hallway.png|550]]

@@ -9,6 +9,8 @@
 
 > 💡 Trick: push bubbles through a gate and it flips AND ↔ OR. Bubbles at both ends of a wire cancel.
 
+![[EEP535_W3_bubble.png|600]]
+
 ## 2. NAND / NOR Universality
 | Gate        | With NAND only                                 | With NOR only                              |
 | ----------- | ---------------------------------------------- | ------------------------------------------ |
@@ -16,6 +18,8 @@
 | **X AND Y** | `NAND(NAND(X,Y), NAND(X,Y))` — NAND + inverter | `NOR(NOR(X,X), NOR(Y,Y))` = `(X' + Y')'`   |
 | **X OR Y**  | `NAND(NAND(X,X), NAND(Y,Y))` = `(X'Y')'`       | `NOR(NOR(X,Y), NOR(X,Y))` — NOR + inverter |
 - Since AND, OR, NOT cover everything, NAND (or NOR) alone covers everything.
+
+![[EEP535_W3_universal.png|650]]
 
 ## 3. Converting Circuits to NAND / NOR
 | Gate form               | Equivalent          |
@@ -27,15 +31,7 @@
 1. Group gates into **levels** from the output back.
 2. Insert **double inversions** (two bubbles) on the wires between **alternating levels** ().
 	- When a signal skips a level (enters at a level of the "wrong" parity), its bubble doesn't pair up → add an **internal inverter** (or invert that input).
-```
-	A ─┐                        A ─┐                         
-	   AND─o──o┐                   NAND─┐
-	B ─┘       │	            B ─┘    │
-	           OR ── F	                NAND ── F
-	C ─┐       │	            C ─┐    │
-	   AND─o──o┘	               NAND─┘
-	D ─┘	                    D ─┘
-```
+![[EEP535_W3_nand_nand.png|700]]
 ## 4. XOR and XNOR
 | X   | Y   | XOR `X ⊕ Y` | XNOR `(X ⊕ Y)'` |
 | --- | --- | ----------- | --------------- |
@@ -90,6 +86,8 @@
 - Rows: 1 variable (C) = `0, 1`; 2 variables (CD) = `00, 01, 11, 10`.
 - **Adjacency wraps around**: left edge ↔ right edge, top ↔ bottom (a torus). The 4 corners are adjacent too.
 - More than 4 variables → computer tools.
+
+![[EEP535_W3_kmap_layout.png|650]]
 
 **Rules**
 1. Circle groups of **1, 2, 4, 8** adjacent 1s (rectangles, powers of 2).
