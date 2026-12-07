@@ -8,7 +8,7 @@ Goal: play a programmable **32-picture animation** on one 7-segment display.
 - A **32 × 7 memory** stores one picture per word (7 bits = segments L0…L6).
 - The memory output drives the display, so each clock shows the next picture. Changing the animation = changing the memory contents, not the logic.
 
-![[EEP535_W8_ram_animation.png|650]]
+![EEP535_W8_ram_animation|650](HW/Picture/EEP535_W8_ram_animation.png)
 
 ## 2. Describing Memory in SystemVerilog
 ```systemverilog
@@ -108,7 +108,7 @@ Two full ports (`wren_a/addr_a/din_a/dout_a` and `…_b`); each can read **or** 
   - **Write:** a decoder/demux on `w_addr` (gated by `w_en`) enables exactly one register; `w_data` goes to every register's D.
   - **Read:** a 4:1 mux on `r_addr` picks one register → `r_data` (combinational = **asynchronous read**).
 
-![[EEP535_W8_register_file.png|600]]
+![EEP535_W8_register_file|600](HW/Picture/EEP535_W8_register_file.png)
 ```systemverilog
 logic [7:0] regs [0:3];
 always_ff @(posedge clk) if (w_en) regs[w_addr] <= w_data;
@@ -129,13 +129,13 @@ assign r_data = regs[r_addr];                       // async read
 | `rd` acts like | "remove" | "request" |
 - FWFT → standard: put a register (enabled by `rd`) on the output.
 
-![[EEP535_W8_fwft_to_standard.png|550]]
+![EEP535_W8_fwft_to_standard|550](HW/Picture/EEP535_W8_fwft_to_standard.png)
 
 ### Circular queue implementation
 - `rd_ptr` = head (first valid word), advances on `rd`; `wr_ptr` = tail (first empty slot), advances on `wr`. Both wrap around.
 - **Empty and full both have `rd_ptr == wr_ptr`**, so two extra flip-flops (`empty`, `full`) are needed to tell them apart.
 
-![[EEP535_W8_fifo_circular.png|750]]
+![EEP535_W8_fifo_circular|750](HW/Picture/EEP535_W8_fifo_circular.png)
 
 ### FIFO controller next-state logic (professor's filled-in table)
 | rd wr | rd_ptr | wr_ptr | empty | full |

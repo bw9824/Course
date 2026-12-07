@@ -10,7 +10,7 @@
 - **Mealy → Moore:** harder; if the incoming transitions of a state have different outputs, **split** the state.
 - Example: turnstile, locked until a Husky ID swipe (H), locks again after you push through (P). Light: 0 = red, 1 = green.
 
-![[EEP535_W7_moore_mealy_conversion.png|650]]
+![EEP535_W7_moore_mealy_conversion|650](HW/Picture/EEP535_W7_moore_mealy_conversion.png)
 - Top (Moore → Mealy): U outputs 1, so every arrow into U (H·P' and P') gets /1; every arrow into L gets /0.
 - Bottom (Mealy → Moore): state 10 is entered with /0 (from 01) and /1 (its own 1-loop), so it splits into 10/0 and 11/1.
 
@@ -19,7 +19,7 @@
 assign out_moore = (ps == U);
 assign out_mealy = ~P & ((ps == U) | H);   // (ps==L & H & ~P) | (ps==U & ~P)
 ```
-![[EEP535_W7_turnstile_wave.png|600]]
+![EEP535_W7_turnstile_wave|600](HW/Picture/EEP535_W7_turnstile_wave.png)
 - **Moore:** outputs change **synchronously** with the state (only at clock edges).
 - **Mealy:** an input change causes an **immediate** output change (out_mealy follows P inside the cycle).
 
@@ -65,23 +65,23 @@ assign out_mealy = ~P & ((ps == U) | H);   // (ps==L & H & ~P) | (ps==U & ~P)
 ### Worked Example #1 (Moore)
 - A/z=0: w=0 stay, w=1 → B. B/z=0: w=0 → A, w=1 → C. C/z=1: w=1 stay, w=0 → A.
 
-![[EEP535_W7_asm_ex1.png|330]]
+![EEP535_W7_asm_ex1|330](HW/Picture/EEP535_W7_asm_ex1.png)
 
 ### Worked Example #2 (Mealy)
 - A: w=0/z=0 stay, w=1/z=0 → B. B: w=1/**z=1** stay, w=0/z=0 → A → only one oval.
 
-![[EEP535_W7_asm_ex2.png|330]]
+![EEP535_W7_asm_ex2|330](HW/Picture/EEP535_W7_asm_ex2.png)
 
 ### Example #3: threeOnes (out = 1 iff the last 3 inputs were all 1)
 - States = how many 1s in a row (00, 01, 10). Mealy output in S10 when in = 1.
 
-![[EEP535_W7_asm_threeOnes.png|330]]
+![EEP535_W7_asm_threeOnes|330](HW/Picture/EEP535_W7_asm_threeOnes.png)
 
 ### Example #4: mixed Moore + Mealy
 - 1 input X; Moore outputs Ya, Yb, Yc; Mealy outputs Z1, Z2.
 - S0/Ya: X' → S0, X → S1. S1/Yb: X → S2, X' → S0. S2/Yc: X/**Z2** → S2, X'/**Z1** → S0.
 
-![[EEP535_W7_asm_ex4.png|380]]
+![EEP535_W7_asm_ex4|380](HW/Picture/EEP535_W7_asm_ex4.png)
 
 ## 5. ASMD Charts
 - **ASMD** = ASM chart + RTL operations (A**S**M with a **D**atapath). Timing is confusing → it is **not a flowchart**.
@@ -112,7 +112,7 @@ assign out_mealy = ~P & ((ps == U) | H);   // (ps==L & H & ~P) | (ps==U & ~P)
   - A2 = 1 → E ← 1; if A3 = 0 keep counting, else wait one clock, set F ← 1 and go back to `S_idle`.
 - **Block diagram:** Controller (inputs Start, status A2, A3) → control signals `clr_E, set_E, set_F, clr_A_F, incr_A` → Datapath (A, E, F).
 
-![[EEP535_W7_design1_asmd.png|480]]
+![EEP535_W7_design1_asmd|480](HW/Picture/EEP535_W7_design1_asmd.png)
 
 ### Timing (sequence of operations)
 | A3 A2 A1 A0 | E | F | Condition | State |

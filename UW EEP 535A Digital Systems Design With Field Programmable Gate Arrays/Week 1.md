@@ -116,7 +116,7 @@ A'BC + ABC = BC(A' + A) = BC   ← reuse ABC
 AB'C + ABC = AC(B' + B) = AC   ← reuse ABC again
 Cout = AB + AC + BC
 ```
-![[EEP535_W1_full_adder.png|650]]
+![EEP535_W1_full_adder|650](HW/Picture/EEP535_W1_full_adder.png)
 - Each simplified term covers **two rows**; a row (here `ABC`) may be covered by **more than one** term (because `X + X = X`).
 - Check: put a 1 in every row where some product term is true → must match the original table.
 
@@ -136,7 +136,7 @@ Cout = AB + AC + BC
 | 1 | 1 | 1 | 1 |
 - Circuit: X → NOT; Y, Z → AND; both into an OR → F.
 
-![[EEP535_W1_F_xn_yz.png|500]]
+![EEP535_W1_F_xn_yz|500](HW/Picture/EEP535_W1_F_xn_yz.png)
 - Same function, four views: **equation, truth table, circuit, Verilog**.
 
 ## 10. Why Minimize Logic ?

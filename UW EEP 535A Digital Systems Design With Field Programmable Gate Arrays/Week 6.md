@@ -21,7 +21,7 @@
 | 1 1   | 1 0 0 0 |
 - `D0 = S1'S0'`, `D1 = S1'S0`, `D2 = S1S0'`, `D3 = S1S0`
 
-![[EEP535_W6_decoder_2to4.png|550]]
+![EEP535_W6_decoder_2to4|550](HW/Picture/EEP535_W6_decoder_2to4.png)
 - **Enable (active high):** En = 0 → all outputs 0; En = 1 → normal decoder → `Di = En · mi`.
 ```systemverilog
 module enDecoder2_4 (out, in, enable);
@@ -39,7 +39,7 @@ endmodule
 
 ### Decoder expansion (4:16 from 2:4)
 - First 2:4 decoder (S3S2) picks **which** second-level decoder is enabled; four 2:4 decoders (S1S0) pick the output inside the group → **5 decoders**.
-![[EEP535_W6_decoder_4to16.png|500]]
+![EEP535_W6_decoder_4to16|500](HW/Picture/EEP535_W6_decoder_4to16.png)
 
 ### Decoder as general logic
 - A decoder already makes **every minterm** → `F = OR of the outputs where F = 1` (decoder + one OR gate = any function).
@@ -95,7 +95,7 @@ endmodule
 - `A0 = D3 + D2'·D1` (D1 only counts if D2 is off)
 - `Valid = D3 + D2 + D1 + D0`
 
-![[EEP535_W6_priority_encoder.png|550]]
+![EEP535_W6_priority_encoder|550](HW/Picture/EEP535_W6_priority_encoder.png)
 ```systemverilog
 module priorityEncoder4_2 (out, in, valid);
   output logic [1:0] out;
@@ -129,14 +129,14 @@ endmodule
 | 1 1 | D3 |
 - `F = S1'S0'·D0 + S1'S0·D1 + S1S0'·D2 + S1S0·D3` (decoder minterms AND data, then OR)
 
-![[EEP535_W6_mux_4to1.png|600]]
+![EEP535_W6_mux_4to1|600](HW/Picture/EEP535_W6_mux_4to1.png)
 ```systemverilog
 assign F = D[S];      // logic [3:0] D; logic [1:0] S;
 ```
 
 ### MUX expansion (16:1 from 4:1)
 - Four 4:1 MUXes (S1S0) pick inside each group of 4, one 4:1 MUX (S3S2) picks the group → **5 MUXes**.
-![[EEP535_W6_mux_16to1.png|450]]
+![EEP535_W6_mux_16to1|450](HW/Picture/EEP535_W6_mux_16to1.png)
 
 ### MUX as general logic
 - **2^N:1 MUX, N variables on the selects:** data input i = F's value for minterm i (0 or 1) → the truth table is wired in.
@@ -148,6 +148,6 @@ assign F = D[S];      // logic [3:0] D; logic [1:0] S;
   - Method for each XY pair: look at the two rows (Z = 0, Z = 1) → `00 → 0`, `11 → 1`, `01 → Z`, `10 → Z'`.
 - Professor's version in class (handwritten): since `XYZ + YZ = YZ`, put **Y Z on the 4:1 selects** and the data inputs are just `0, 0, 0, 1` → F = YZ. The 8:1 version is exactly a **LUT** (look-up table) — this is how an FPGA implements any function.
 
-![[EEP535_W6_mux_logic.png|650]]
+![EEP535_W6_mux_logic|650](HW/Picture/EEP535_W6_mux_logic.png)
 
 > 💡 Decoder = "which one" → one-hot. Encoder = one-hot → "which one". MUX = select one data line. Decoder + OR or a MUX alone can build **any** function.

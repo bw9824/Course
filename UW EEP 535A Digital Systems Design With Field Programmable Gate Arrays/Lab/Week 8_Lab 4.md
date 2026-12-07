@@ -52,7 +52,7 @@ A **scrubber** walks through memory in the background, reads each word and write
 
 8 data bits + 4 Hamming check bits (positions 1, 2, 4, 8 = powers of two) + 1 overall parity bit p0 = **13-bit codeword**.
 
-![[EEP535_Lab4_codeword.png|700]]
+![EEP535_Lab4_codeword|700](../HW/Picture/EEP535_Lab4_codeword.png)
 
 | Position | 12 | 11 | 10 | 9 | 8 | 7 | 6 | 5 | 4 | 3 | 2 | 1 | 0 |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
@@ -76,7 +76,7 @@ A **scrubber** walks through memory in the background, reads each word and write
 
 ## 4. Architecture
 
-![[EEP535_Lab4_block.png|750]]
+![EEP535_Lab4_block|750](../HW/Picture/EEP535_Lab4_block.png)
 
 | Module | Type | Job |
 |---|---|---|
@@ -99,7 +99,7 @@ A **scrubber** walks through memory in the background, reads each word and write
 
 ## 5. Control FSM (ecc_control)
 
-![[EEP535_Lab4_control_fsm.png|800]]
+![EEP535_Lab4_control_fsm|800](../HW/Picture/EEP535_Lab4_control_fsm.png)
 
 | State | Datapath action this clock | Next |
 |---|---|---|
@@ -118,7 +118,7 @@ Design points:
 
 The KEY → pulse FSM (`userInput`) used for KEY0/1/2:
 
-![[EEP535_Lab4_userInput_fsm.png|550]]
+![EEP535_Lab4_userInput_fsm|550](../HW/Picture/EEP535_Lab4_userInput_fsm.png)
 
 ---
 
@@ -157,8 +157,8 @@ LEDR9 = last read was a UE, LEDR8 = CE. LEDR7–0 = the **raw** stored data (not
 | `ecc_core` | Randomized end-to-end: random writes, injects and reads compared against a model |
 | `DE1_SoC` | Whole chain from KEY/SW to HEX/LEDR, with `SCRUB_DIV = 20` so the scrubber is visible in a short simulation |
 
-![[EEP535_Lab4_wave_core.png|800]]
-![[EEP535_Lab4_wave_de1.png|800]]
+![EEP535_Lab4_wave_core|800](../HW/Picture/EEP535_Lab4_wave_core.png)
+![EEP535_Lab4_wave_de1|800](../HW/Picture/EEP535_Lab4_wave_de1.png)
 
 **Quartus results:** 312 ALMs, 348 registers. Setup slack **+12.808 ns** and hold slack **+0.373 ns** at 50 MHz, so timing is met with margin.
 
@@ -166,7 +166,7 @@ LEDR9 = last read was a UE, LEDR8 = CE. LEDR7–0 = the **raw** stored data (not
 
 ## 8. Demo procedure
 
-![[EEP535_Lab4_demo_flow.png|750]]
+![EEP535_Lab4_demo_flow|750](../HW/Picture/EEP535_Lab4_demo_flow.png)
 
 | # | Action | Expected result |
 |---|---|---|

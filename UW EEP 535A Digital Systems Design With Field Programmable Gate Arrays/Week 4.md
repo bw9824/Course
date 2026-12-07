@@ -54,7 +54,7 @@ Compute AND / OR / XOR of A and B, chosen by control lines C1 C0 (a mini Arithme
 
 ## 4. S-R Latch (NOR, Active High)
 
-![[EEP535_W4_sr_latch_nor.png|550]]
+![EEP535_W4_sr_latch_nor|550](HW/Picture/EEP535_W4_sr_latch_nor.png)
 
 | S   | R   | Q             |                                                                                     |
 | --- | --- | ------------- | ----------------------------------------------------------------------------------- |
@@ -65,7 +65,7 @@ Compute AND / OR / XOR of A and B, chosen by control lines C1 C0 (a mini Arithme
 
 ## 5. S'-R' Latch (NAND, Active Low)
 
-![[EEP535_W4_sr_latch_nand.png|550]]
+![EEP535_W4_sr_latch_nand|550](HW/Picture/EEP535_W4_sr_latch_nand.png)
 
 | S'  | R'  | Q             |                                               |
 | --- | --- | ------------- | --------------------------------------------- |
@@ -75,7 +75,7 @@ Compute AND / OR / XOR of A and B, chosen by control lines C1 C0 (a mini Arithme
 | 1   | 1   | Q (unchanged) | (1 & Q')' = Q, (Q & 1)' = Q' → **hold**       |
 ## 6. Controlled (Enabled) S-R Latch
 - Gate S and R with the clock C: `S' = NAND(S, C)`, `R' = NAND(R, C)` → into a NAND S'-R' latch.
-![[EEP535_W4_sr_latch_gated.png|700]]
+![EEP535_W4_sr_latch_gated|700](HW/Picture/EEP535_W4_sr_latch_gated.png)
 
 | C   | S   | R   | S'  | R'  | Q            |
 | --- | --- | --- | --- | --- | ------------ |
@@ -88,7 +88,7 @@ Compute AND / OR / XOR of A and B, chosen by control lines C1 C0 (a mini Arithme
 ## 7. D Latch
 - Removes the forbidden case: S = D, R = D' through an inverter, so S and R can never both be 1.
 
-![[EEP535_W4_d_latch.png|700]]
+![EEP535_W4_d_latch|700](HW/Picture/EEP535_W4_d_latch.png)
 
 | C   | D   | S'  | R'  | Q         |
 | --- | --- | --- | --- | --------- |
@@ -98,7 +98,7 @@ Compute AND / OR / XOR of A and B, chosen by control lines C1 C0 (a mini Arithme
 - While C = 1, **Q follows D** ("transparent"); when C = 0, Q keeps the last value.
 
 ## 8. Latch vs Flip-Flop
-![[EEP535_W4_latch_filpflops.png]]
+![EEP535_W4_latch_filpflops](HW/Picture/EEP535_W4_latch_filpflops.png)
 
 |              | Latch                                                                               | Flip-flop                            |
 | ------------ | ----------------------------------------------------------------------------------- | ------------------------------------ |
@@ -179,7 +179,7 @@ Trace (start in Even):
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
 | PS / Out | 0 | 1 | 1 | 1 | 0 | 1 | 1 | 0 | 0 | 1 | 0 | 1 |
 
-![[EEP535_W4_odd_parity.png|550]]
+![EEP535_W4_odd_parity|550](HW/Picture/EEP535_W4_odd_parity.png)
 - Professor's note: label every arrow **input / output**; this is a **Mealy** machine.
 
 ## 11. State Diagrams
@@ -222,7 +222,7 @@ always_ff @(posedge clk)
 if (reset) ps <= S0; else ps <= ns;
 ```
 
-![[EEP535_W4_vending.png|600]]
+![EEP535_W4_vending|600](HW/Picture/EEP535_W4_vending.png)
 - Handwritten implementation (2 DFFs is overkill; the professor used a compact encoding with one bit `PS` plus the inputs):
   - `g` (open) `= D + PS·N` → dime always opens, or a nickel when 5¢ is already in.
   - `NS = PS'·N + PS·D'·N'` → go to "5¢" on the first nickel, stay there while nothing is inserted.
@@ -294,7 +294,7 @@ Output 1 when the last three inputs are `1 0 1` (overlaps allowed). Mealy machin
 - After a match, go to S1 (the final "1" can start the next "101") → overlapping matches work.
 - Implementation: 3 states → 2 DFFs; or Verilog with `enum {S0, S1, S2}` and `assign out = (ps == S2) & in;`.
 
-![[EEP535_W4_string101.png|600]]
+![EEP535_W4_string101|600](HW/Picture/EEP535_W4_string101.png)
 - Professor's handwritten gate-level solution, encoding **S0 = 00, S1 = 10 (PS1 = 1), S2 = 01 (PS0 = 1)**:
 
 | PS1 PS0 | in = 0 → NS1 NS0 / out | in = 1 → NS1 NS0 / out |
@@ -322,7 +322,7 @@ States and transitions:
 | **FG** | HR, FG | `TL'·C` | **FY** when `TL + C'` (time's up OR no more cars) |
 | **FY** | HR, FY | `TS'` | **HG** when `TS` |
 
-![[EEP535_W5_traffic_light.png|650]]
+![EEP535_W5_traffic_light|650](HW/Picture/EEP535_W5_traffic_light.png)
 - Professor's handwritten note: solving this state diagram in class gave **+4/+5 points on the midterm** — know it.
 
 ## 16. `=` vs `<=`

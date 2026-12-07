@@ -58,7 +58,7 @@
 
 ### 2.1 ASMD chart
 
-![[EEP535_W10_multiplier_asmd.png|450]]
+![EEP535_W10_multiplier_asmd|450](HW/Picture/EEP535_W10_multiplier_asmd.png)
 
 ### 2.2 Controller logic
 
@@ -148,7 +148,7 @@ endmodule
 
 ### 3.1 ASMD chart
 
-![[EEP535_W10_divider_asmd.png|450]]
+![EEP535_W10_divider_asmd|450](HW/Picture/EEP535_W10_divider_asmd.png)
 
 ### 3.2 Controller logic
 
@@ -224,7 +224,7 @@ M = S / k          // reuse the divider from Section 3
 
 ### 4.1 ASMD chart (with the divider as a sub-circuit)
 
-![[EEP535_W10_mean_asmd.png|450]]
+![EEP535_W10_mean_asmd|450](HW/Picture/EEP535_W10_mean_asmd.png)
 
 The divider needs several clocks, so the controller **starts** it and then **waits** in S_wait until the divider's `done` goes high. This is a controller talking to another controller.
 
@@ -287,7 +287,7 @@ endfor
 
 ### 5.1 ASMD chart
 
-![[EEP535_W10_sort_asmd.png|500]]
+![EEP535_W10_sort_asmd|500](HW/Picture/EEP535_W10_sort_asmd.png)
 
 - **S_loadA** reads Reg[i] and sets j ← i+1, which is safe because both use the current i.
 - **S_swap2** also does A ← B. B holds the value just written into Reg[i], so this replaces the slide's "A = Reg[i]" without an extra read.

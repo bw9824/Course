@@ -104,7 +104,7 @@ endmodule
 - MIF: File → New → Memory Initialization File, 32 words × 4 bits, any values (not all the same).
 - Reuse Lab 2: `synchronizer` (now with a `WIDTH` parameter for the 10 switches) + `userInput` (one pulse per press) → `counter` enable.
 
-![[EEP535_Lab3_1.4_block.png|650]]
+![EEP535_Lab3_1.4_block|650](../HW/Picture/EEP535_Lab3_1.4_block.png)
 
 ```systemverilog
 module counter (q, en, reset, clk);
@@ -194,7 +194,7 @@ endmodule
 **Q:** Count the 1s in A = SW7–0. Start s = SW9 (synchronized), reset = KEY0, CLOCK_50. Result on HEX0, LEDR9 = done. Example: 0100_1100 → 3.
 **Ans:**
 
-![[EEP535_Lab3_bitCounter_asmd.png|380]]
+![EEP535_Lab3_bitCounter_asmd|380](../HW/Picture/EEP535_Lab3_bitCounter_asmd.png)
 
 
 | Signal | From → to | Meaning |
@@ -356,9 +356,9 @@ endmodule
 - Not found: CMP sees `A < M[mid]` with mid == low, or `A > M[mid]` with mid == high → DONE with found = 0 → HEX1–0 show **"--"**, LEDR9 off.
 - Verified all 256 values of A: 0 errors, at most 14 cycles (5 compares × WAIT + CMP).
 
-![[EEP535_Lab3_binarySearch_asmd.png|480]]
+![EEP535_Lab3_binarySearch_asmd|480](../HW/Picture/EEP535_Lab3_binarySearch_asmd.png)
 
-![[EEP535_Lab3_binarySearch_block.png|700]]
+![EEP535_Lab3_binarySearch_block|700](../HW/Picture/EEP535_Lab3_binarySearch_block.png)
 
 ```systemverilog
 module binarySearch_control (

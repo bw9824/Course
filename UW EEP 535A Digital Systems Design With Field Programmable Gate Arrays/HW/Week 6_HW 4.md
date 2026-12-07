@@ -40,11 +40,11 @@ i.    101100 (44)       ii.   1100101 (101)      iii.        10011 (19)
 **Ans:** `F = A3'·(A2 + A1 + A0)`
 - Positive = sign bit 0 **and** not zero (0000 is not > 0).
 - 2-gate circuit: `F = NOR(A3, NOR(A2, A1, A0))`
-![[EEP535_HW4_P3_circuit.png|450]]
+![EEP535_HW4_P3_circuit|450](Picture/EEP535_HW4_P3_circuit.png)
 
 ### Problem 4
 **Q:** Design a circuit that can tell whether a 4-bit sign-magnitude number (A3A2A1A0) is greater than or equal to 0. Note: if you think this is just a wire connected to A3 you're missing something!
 **Ans:** `F = A3' + A2'A1'A0'`
 - Sign-magnitude has **two zeros**: `0000` (+0) and `1000` (−0). −0 has A3 = 1 but is still ≥ 0, so `A3'` alone misses it.
 - 2-gate circuit: `F = NAND(A3, OR(A2, A1, A0))` (DeMorgan: `(A3·(A2+A1+A0))' = A3' + A2'A1'A0'`)
-![[EEP535_HW4_P4_circuit.png|450]]
+![EEP535_HW4_P4_circuit|450](Picture/EEP535_HW4_P4_circuit.png)

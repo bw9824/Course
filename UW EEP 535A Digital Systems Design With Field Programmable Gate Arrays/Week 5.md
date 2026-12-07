@@ -18,8 +18,8 @@ Problem recap: highway crossed by a little-used farm road. **C** = car on farm r
 - **ST appears only on arrows that change state** → the timer restarts for the next interval.
 - Mealy convention: the lights on an arrow are the lights of the **next** state. Outputs depend on the present state and the inputs, so the lights switch as soon as the condition is true, without waiting for the clock edge.
 - A version with the lights in the circles and only ST on the arrows (the textbook version) has the same transitions, but its lights change one clock later, when the state register updates.
-![[EEP535_W5_mealy_moore_timing.png|650]]
-![[EEP535_W5_traffic_light.png|650]]
+![EEP535_W5_mealy_moore_timing|650](HW/Picture/EEP535_W5_mealy_moore_timing.png)
+![EEP535_W5_traffic_light|650](HW/Picture/EEP535_W5_traffic_light.png)
 
 ```systemverilog
 enum logic [1:0] {HG_S, HY_S, FG_S, FY_S} ps, ns;
@@ -53,7 +53,7 @@ always_ff @(posedge clk)
 - The AND gate adds delay, so this FF is clocked **later** than the others (**clock skew**).
 - ⚠️ **NEVER put a logic gate between the clock and a DFF's CLK input.**
 
-![[EEP535_W5_gated_clock.png|650]]
+![EEP535_W5_gated_clock|650](HW/Picture/EEP535_W5_gated_clock.png)
 - ✔ Correct enable: keep the clock clean and put the enable on the **data** path:
 ```systemverilog
 always_ff @(posedge clk)
@@ -66,7 +66,7 @@ always_ff @(posedge clk)
 - **Apply inputs right after the clock edge.** They then have almost a full period to propagate and settle before the next edge. (This is why testbenches change inputs at `@(posedge clk)` with `<=`.)
 
 ## 5. Tsetup, Thold, Clk→Q
-![[EEP535_W5_setup_hold.png|600]]
+![EEP535_W5_setup_hold|600](HW/Picture/EEP535_W5_setup_hold.png)
 | Term | Meaning | Effect |
 |---|---|---|
 | **Tsetup** | Time D must be stable **before** the clock edge | Adds to the critical path (limits clock speed) |
@@ -84,7 +84,7 @@ always_ff @(posedge clk)
 | **2 DFFs in parallel** (same external input) | ❌ Worse: the two FFs can resolve to **different** values, so different parts of the circuit see inconsistent inputs. |
 - Lab 2 used exactly this: `KEY → DFF → DFF → userInput`.
 
-![[EEP535_W5_synchronizer.png|700]]
+![EEP535_W5_synchronizer|700](HW/Picture/EEP535_W5_synchronizer.png)
 
 ## 7. Number Systems
 **Positional value:** digit at position *i* (from the right, starting at 0) is worth `digit × Rⁱ`.
@@ -148,7 +148,7 @@ always_ff @(posedge clk)
 - **CO = AB + A·CI + B·CI** (majority: 1 when at least two inputs are 1)
 - Implementation: two half adders + an OR: `S = (A ⊕ B) ⊕ CI`, `CO = AB + CI(A ⊕ B)`.
 
-![[EEP535_W5_half_full_adder.png|750]]
+![EEP535_W5_half_full_adder|750](HW/Picture/EEP535_W5_half_full_adder.png)
 
 ## 11. Multi-Bit (Ripple-Carry) Addition
 - Chain N full adders: CO of bit *i* → CI of bit *i+1*; CI of bit 0 = 0.
@@ -199,7 +199,7 @@ endmodule
 | 0011 | +3 | 1101 | −3 |
 | 0111 | +7 | 1111 | −1 |
 
-![[EEP535_W5_twos_wheel.png|420]]
+![EEP535_W5_twos_wheel|420](HW/Picture/EEP535_W5_twos_wheel.png)
 
 ## 14. Overflow in Two's Complement
 Overflow happens when the true result does not fit in n bits:
@@ -221,7 +221,7 @@ Overflow happens when the true result does not fit in n bits:
 	- **CI of bit 0 = SUB** → supplies the "+1"
 	- **Overflow = carry into MSB ⊕ carry out of MSB**
 
-![[EEP535_W5_add_sub.png|700]]
+![EEP535_W5_add_sub|700](HW/Picture/EEP535_W5_add_sub.png)
 
 ## 16. Decimal ↔ Two's Complement
 **Decimal → two's complement:** convert |x| to unsigned binary, pad to the width, negate (invert+1) if x is negative.

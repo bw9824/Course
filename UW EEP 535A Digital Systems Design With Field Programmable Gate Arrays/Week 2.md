@@ -86,7 +86,7 @@ F' = (XY + Z)' + (Y' + X'Z)' + (XY' + Z')'
 ## 6. Circuit Timing
 - **Simple model: each gate reacts after a fixed delay.**
 - Example: `E = A·B·C`, `F = E + D`, `Out = F'`, with B = C = 1, D = 0. A goes 0 → 1:
-![[EEP535_W2_timing.png|650]]
+![EEP535_W2_timing|650](HW/Picture/EEP535_W2_timing.png)
 - Delay accumulates **per level** of logic → why fewer levels = faster circuits.
 
 ## 7. Hazards / Glitches
@@ -100,7 +100,7 @@ Autopilot Engaged logic: `AE = CAR·PIC' + PAR·PIC`
 	- For one gate delay, **both** AND outputs are 0 → **AE glitches to 0**. The autopilot disengages briefly. ⚠️
 - **Fix**: add the redundant (consensus) term `CAR·PAR`: `AE = CAR·PIC' + PAR·PIC + CAR·PAR`. Logically identical, but it holds AE at 1 during the transition.
 
-![[EEP535_W2_hazard.png|650]]
+![EEP535_W2_hazard|650](HW/Picture/EEP535_W2_hazard.png)
 
 > 💡 This is why synchronous designs sample signals only on **clock edges** after everything has settled (flip-flops, Week 4).
 
@@ -166,7 +166,7 @@ endmodule
 ```
 - AOI outputs `(I·SEL + J·SEL')'`; the final inverter undoes it.
 
-![[EEP535_W2_mux_aoi.png|600]]
+![EEP535_W2_mux_aoi|600](HW/Picture/EEP535_W2_mux_aoi.png)
 - **Named ports** `.port(signal)` are safer than positional order. `.V` is shorthand for `.V(V)`.
 ```systemverilog
 AOI G2 (VB, I, SELB, SEL, J); // The order incorrectly, result will be wrong
