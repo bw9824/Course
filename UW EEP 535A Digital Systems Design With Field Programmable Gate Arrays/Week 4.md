@@ -7,29 +7,29 @@
 4. **Implement**: K-maps, Boolean algebra, Quartus synthesis.
 
 ## 2. Example: Process Line Control
-**Q (problem statement):**
+**problem statement:**
 - Rods of varying length (±10%) travel on a conveyor belt.
 - Arm 1 pushes rods **within spec (±5%)** to one side; arm 2 pushes rods **too long** to the other side; rods **too short** stay on the belt.
 - 3 light barriers (light source + photocell) as sensors A, B, C; a sensor reads 1 when tripped.
-- Design combinational logic to activate the arms. Inputs: A, B, C. Outputs: `Accept` (arm 1), `Long` (arm 2).
+- Design combinational logic to activate the arms. Inputs: A, B, C. Outputs: `Accept`, `Long`.
 
-**Sensor placement** (the slide's "draw a picture" step):
+**Sensor placement**:
 - A detects the rod's **leading edge**.
 - A to B distance = spec − 5%; A to C distance = spec + 5%.
 - When A trips, a rod that reaches B but not C is in spec; one that also reaches C is too long; one that doesn't reach B is too short.
 
-**Truth table** (professor's handwritten version):
+**Truth table**:
 
-| A | B | C | Meaning | Accept | Long |
-|---|---|---|---|---|---|
-| 0 | 0 | 0 | No rod | 0 | 0 |
-| 0 | 0 | 1 | Rod coming | 0 | 0 |
-| 0 | 1 | 0 | Too short | 0 | 0 |
-| 0 | 1 | 1 | Rod coming | 0 | 0 |
-| 1 | 0 | 0 | Too short | 0 | 0 |
-| 1 | 0 | 1 | ?? | 0 | 0 |
-| 1 | 1 | 0 | **In spec** | **1** | 0 |
-| 1 | 1 | 1 | **Too long** | 0 | **1** |
+| A   | B   | C   | Meaning      | Accept | Long  |
+| --- | --- | --- | ------------ | ------ | ----- |
+| 0   | 0   | 0   | No rod       | 0      | 0     |
+| 0   | 0   | 1   | Rod coming   | 0      | 0     |
+| 0   | 1   | 0   | Too short    | 0      | 0     |
+| 0   | 1   | 1   | Rod coming   | 0      | 0     |
+| 1   | 0   | 0   | Too short    | 0      | 0     |
+| 1   | 0   | 1   | ??           | 0      | 0     |
+| 1   | 1   | 0   | **In spec**  | **1**  | 0     |
+| 1   | 1   | 1   | **Too long** | 0      | **1** |
 
 **K-maps** (rows A = 0 / 1, columns BC = 00 01 11 10):
 ```
@@ -37,8 +37,6 @@ Accept   BC→ 00 01 11 10        Long   BC→ 00 01 11 10
 A=0           0  0  0  0        A=0         0  0  0  0
 A=1           0  0  0  1        A=1         0  0  1  0
 ```
-Each map has a single 1 with no neighbor to group with.
-
 **Ans:** `Accept = ABC'`, `Long = ABC`
 
 ## 3. Example: Logical Function Unit
@@ -55,27 +53,29 @@ Compute AND / OR / XOR of A and B, chosen by control lines C1 C0 (a mini Arithme
 - Alternative structure: compute all three in parallel and pick with a **4:1 mux** driven by C1 C0 (easy in Verilog with `case`).
 
 ## 4. S-R Latch (NOR, Active High)
-Two cross-coupled NOR gates.
+
+![[EEP535_W4_sr_latch_nor.png|550]]
 
 | S   | R   | Q             |                                                                                     |
 | --- | --- | ------------- | ----------------------------------------------------------------------------------- |
 | 0   | 0   | Q (unchanged) | (0 + Q')' = Q, (Q + 0)' = Q' → **hold** (memory)                                    |
-| 0   | 1   | 0             | (1 + Q')' = Q, (Q + 0)' = Q' → **reset**                                            |
-| 1   | 0   | 1             | (0 + Q')' = Q, (Q + 1)' = Q' → **set**                                              |
+| 0   | 1   | 0             | (1 + Q')' = Q (=0), (Q + 0)' = Q' → **reset**                                       |
+| 1   | 0   | 1             | (0 + Q')' = Q, (Q + 1)' = Q' (=0) → **set**                                         |
 | 1   | 1   | 0 (Q' also 0) | (1 + Q')' = Q, (Q + 1)' = Q' → ⚠️ **forbidden** — unpredictable when both drop to 0 |
 
 ## 5. S'-R' Latch (NAND, Active Low)
-Two cross-coupled NAND gates; inputs act when **0**.
 
-| S'  | R'  | Q             |                                             |
-| --- | --- | ------------- | ------------------------------------------- |
-| 0   | 0   | 1 (Q' also 1) | (0 & Q')' = Q, (Q & 0)' = Q' → ⚠️ forbidden |
-| 0   | 1   | 1             | (0 & Q')' = Q, (Q & 1)' = Q' → **set**      |
-| 1   | 0   | 0             | (1 & Q')' = Q, (Q & 0)' = Q' → **reset**    |
-| 1   | 1   | Q (unchanged) | (1 & Q')' = Q, (Q & 1)' = Q' → **hold**     |
+![[EEP535_W4_sr_latch_nand.png|550]]
 
+| S'  | R'  | Q             |                                               |
+| --- | --- | ------------- | --------------------------------------------- |
+| 0   | 0   | 1 (Q' also 1) | (0 & Q')' = Q, (Q & 0)' = Q' → ⚠️ forbidden   |
+| 0   | 1   | 1             | (0 & Q')' = Q (=1), (Q & 1)' = Q' → **set**   |
+| 1   | 0   | 0             | (1 & Q')' = Q, (Q & 0)' = Q' (=1) → **reset** |
+| 1   | 1   | Q (unchanged) | (1 & Q')' = Q, (Q & 1)' = Q' → **hold**       |
 ## 6. Controlled (Enabled) S-R Latch
 - Gate S and R with the clock C: `S' = NAND(S, C)`, `R' = NAND(R, C)` → into a NAND S'-R' latch.
+![[EEP535_W4_sr_latch_gated.png|700]]
 
 | C   | S   | R   | S'  | R'  | Q            |
 | --- | --- | --- | --- | --- | ------------ |
@@ -86,7 +86,9 @@ Two cross-coupled NAND gates; inputs act when **0**.
 | 1   | 1   | 1   | 0   | 0   | ⚠️ forbidden |
 
 ## 7. D Latch
-- Removes the forbidden case: S = D, R = D' (they can never both be 1).
+- Removes the forbidden case: S = D, R = D' through an inverter, so S and R can never both be 1.
+
+![[EEP535_W4_d_latch.png|700]]
 
 | C   | D   | S'  | R'  | Q         |
 | --- | --- | --- | --- | --------- |

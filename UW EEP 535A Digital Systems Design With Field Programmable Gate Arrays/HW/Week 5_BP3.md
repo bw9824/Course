@@ -22,7 +22,7 @@ Example: In = 0 1 1 1 0 1 1 0 → Out = 0 1 0 1 0 1 0 0
 
 Notation: `next state / output`.
 
-![[EEP535_BP3_fsm.png|650]]
+![[Course/UW EEP 535A Digital Systems Design With Field Programmable Gate Arrays/HW/Picture/EEP535_BP3_fsm.png|650]]
 
 (Red arrow = the only transition where an input 1 gives output 0.)
 
