@@ -115,7 +115,7 @@ module basic_D_FF (q, d, clk);
 	output logic q;
 	input  logic d, clk;
 	always_ff @(posedge clk) begin
-	q <= d;              // ALWAYS use <= for clocked elements
+		q <= d;           // ALWAYS use <= for clocked elements
 	end
 endmodule
 
@@ -161,16 +161,16 @@ Rising edges at 50, 150, 250, 350, 450:
 | 450 | 0 | 0 | 0 → `$stop` |
 - q changes **only at rising edges**, one cycle after d changes.
 
-## 10. FSM Example: Odd Parity Checker
+## 10. Finite State Machine (FSM) Example: Odd Parity Checker
 Output 1 if an **odd** number of 1s has been seen **before** the current input.
 - States: Even (0), Odd (1). Output = present state.
 
 | Present state | Input | Output | Next state |
-|---|---|---|---|
-| 0 (Even) | 0 | 0 | 0 |
-| 0 (Even) | 1 | 0 | 1 |
-| 1 (Odd) | 0 | 1 | 1 |
-| 1 (Odd) | 1 | 1 | 0 |
+| ------------- | ----- | ------ | ---------- |
+| 0 (Even)      | 0     | 0      | 0 (Even)   |
+| 0 (Even)      | 1     | 0      | 1 (Odd)    |
+| 1 (Odd)       | 0     | 1      | 1 (Odd)    |
+| 1 (Odd)       | 1     | 1      | 0 (Even)   |
 - **NS = PS ⊕ Input; OUT = PS** → one XOR gate + one D flip-flop (with reset).
 
 Trace (start in Even):
@@ -180,52 +180,57 @@ Trace (start in Even):
 | PS / Out | 0 | 1 | 1 | 1 | 0 | 1 | 1 | 0 | 0 | 1 | 0 | 1 |
 
 ![EEP535_W4_odd_parity|550](HW/Picture/EEP535_W4_odd_parity.png)
-- Professor's note: label every arrow **input / output**; this is a **Mealy** machine.
+- label every arrow **input / output**; this is a **Mealy** machine.
 
 ## 11. State Diagrams
 - **States** = circles; **transitions** = arrows; arrow label = `input / output`.
 - This is a **Mealy** machine (outputs on transitions, depend on state + input). **Moore** machines put outputs on states (depend on state only).
 - Finite number of states → **FSM**.
 ```
-        Reset
-          ↓        1/0
+         Reset
+           ↓      1/0
    0/0 ⟲ Even ─────────► Odd ⟲ 0/1
-          ◄─────────
-               1/1
+              ◄─────────
+                  1/1
 ```
 
 ## 12. Vending Machine
-- Gum after **≥ 10¢**; one coin slot (N = nickel 5¢, D = dime 10¢); **no change**.
-- Inputs N, D (at most one per cycle), Reset. Output Open.
-- Moore states: **0¢, 5¢, 10¢** (10¢ = "open"; covers 10¢ and 15¢ since no change).
-
-| Present | N | D | Next | Open |
-|---|---|---|---|---|
-| 0¢ | 0 | 0 | 0¢ | 0 |
-| 0¢ | 1 | 0 | 5¢ | 0 |
-| 0¢ | 0 | 1 | 10¢ | 0 |
-| 5¢ | 0 | 0 | 5¢ | 0 |
-| 5¢ | 1 | 0 | 10¢ | 0 |
-| 5¢ | 0 | 1 | 10¢ | 0 |
-| 10¢ | X | X | 0¢ | **1** |
-```systemverilog
-enum {S0, S5, S10} ps, ns;
-always_comb begin
-case (ps)
-S0:  ns = D ? S10 : (N ? S5  : S0);
-//S5:  ns = (D | N) ? S10 : S5;
-S10: ns = S0;                 // dispense, start over
-endcase
-end
-assign open = (ps == S10);
-always_ff @(posedge clk)
-if (reset) ps <= S0; else ps <= ns;
-```
+- Gum after **≥ 10¢** ; one coin slot (N = nickel 5¢, D = dime 10¢); **no change**.
+- Inputs N, D (at most one per cycle), Reset. Output Open (`g`).
+- In class: a **Mealy** machine with only **2 states** → 1 DFF (`PS`).
+	- S0 = 0¢ inserted (`PS = 0`), S1 = 5¢ inserted (`PS = 1`).
+	- No "10¢" state is needed: Open is a Mealy output, so it fires **in the same cycle** the coin that reaches 10¢ arrives, and the machine goes straight back to S0.
 
 ![EEP535_W4_vending|600](HW/Picture/EEP535_W4_vending.png)
-- Handwritten implementation (2 DFFs is overkill; the professor used a compact encoding with one bit `PS` plus the inputs):
-  - `g` (open) `= D + PS·N` → dime always opens, or a nickel when 5¢ is already in.
-  - `NS = PS'·N + PS·D'·N'` → go to "5¢" on the first nickel, stay there while nothing is inserted.
+
+| PS | N | D | NS | Open (g) | Meaning |
+|---|---|---|---|---|---|
+| 0 (0¢) | 0 | 0 | 0 | 0 | nothing inserted, wait |
+| 0 (0¢) | 1 | 0 | 1 | 0 | nickel → now 5¢ |
+| 0 (0¢) | 0 | 1 | 0 | **1** | dime → 10¢, open, start over |
+| 1 (5¢) | 0 | 0 | 1 | 0 | keep the 5¢, wait |
+| 1 (5¢) | 1 | 0 | 0 | **1** | 5¢ + 5¢ = 10¢, open |
+| 1 (5¢) | 0 | 1 | 0 | **1** | 5¢ + 10¢ = 15¢, open (no change) |
+| X | 1 | 1 | X | X | impossible (one coin per cycle) → don't care |
+
+From the table (using the N = D = 1 don't-cares):
+- `g  = D + PS·N` → a dime always opens; a nickel opens only if 5¢ is already in.
+- `NS = PS'·N + PS·N'·D'` → go to 5¢ on the first nickel; stay at 5¢ while nothing is inserted.
+
+```systemverilog
+enum {S0, S5} ps, ns;               // 2 states → 1 flip-flop
+always_comb begin
+  case (ps)
+    S0: ns = N ? S5 : S0;           // nickel → 5¢ ; dime opens and stays at S0
+    S5: ns = (N | D) ? S0 : S5;     // any coin reaches ≥ 10¢ → open, back to S0
+  endcase
+end
+assign open = D | ((ps == S5) & N); // Mealy: depends on ps AND the inputs
+always_ff @(posedge clk)
+  if (reset) ps <= S0; else ps <= ns;
+```
+
+- **Moore vs Mealy:** a Moore version needs a 3rd state "10¢ / Open = 1", because a Moore output can only depend on the state. That costs 2 DFFs and opens **one cycle later**. The Mealy version is smaller and faster, but Open follows the inputs directly, so it can glitch if N/D glitch.
 
 ## 13. FSMs in Verilog — Template
 FSM `simple`: out = 1 after `w` has been 1 for **two or more** cycles in a row.
