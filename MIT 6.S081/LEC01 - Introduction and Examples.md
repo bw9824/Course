@@ -1,3 +1,4 @@
+# Introduction and Examples
 
 ## 1. Purposes of an OS
 | Purpose                   | Meaning                                                                                      |
@@ -11,14 +12,7 @@
 | Range of uses             | Same OS (e.g. Linux) runs laptops, games, DB servers, cloud                                  |
 
 ## 2. Classic OS Organization
-```
-User: vi(text editor) cc(C compiler) sh(Shell) ... (processes)
------------------ system calls -----------------
-Kernel: file system, processes, memory allocation,
-              access control, TCP/IP, network stack, drivers...
--------------------------------------------------
-Hardware: CPU   RAM   disk   Network
-```
+![MIT6S081_LEC01_os_layers|550](HW/Picture/MIT6S081_LEC01_os_layers.png)
 - **Kernel** = special program that **boots first**, is always running, and is the "guardian" of hardware resources.
 - Kernel services: file system (file contents + name space/directories), **process** management (each running program has its own memory + share of CPU), memory allocation, access control.
 - A full-blown kernel also has IPC, TCP/IP, drivers for hundreds of devices → **millions of lines** of code.
@@ -50,6 +44,7 @@ pid = fork();                 // create a new process
 - Runs on a **RISC-V** CPU — in the course, emulated by **QEMU** (on Linux), with emulated memory, disk, console.
 - `make qemu` → builds kernel + user programs → boots → `$` = the **shell**.
 - `ls` shows ~two dozen files, including `ls` itself (a file of machine instructions).
+- xv6 has no `ps`; **Ctrl-p** makes the kernel print every process. Quit QEMU with **Ctrl-a x**.
 
 ## 6. read / write — copy.c
 ```c
@@ -61,7 +56,7 @@ while (1) {
 }
 exit(0);
 ```
-- **File descriptor** 0 = console input, 1 = console output (the **shell sets these up** before the program starts — a pervasive Unix convention).
+- **File descriptor** 0 = console input, 1 = console output, 2 = error output (the **shell sets these up** before the program starts — a pervasive Unix convention).
 - `read(fd, buf, max)` returns:
 	- number of bytes read
 	- **0** at end of file
@@ -78,11 +73,14 @@ write(fd, "ooo\n", 4);
 - `open` creates/opens a file, returns a **new file descriptor** (small integer, e.g. 3).
 - The fd **indexes a per-process table inside the kernel** that says what each fd refers to.
 - Each process has **its own fd space** → the same number can mean different files in different processes.
-- O_WRONLY: Write-only ; O_CREATE: Creates the file if it does not exist.
+- `O_WRONLY`: write-only; `O_CREATE`: create the file if it does not exist.
+	- xv6 spells it `O_CREATE`; Linux/macOS use `O_CREAT` and need a 3rd permission argument (`0644`).
+	- Writing into an existing file overwrites from offset 0; the old tail stays (Linux: add `O_TRUNC` to empty it first).
+- Close with `close(fd)` when done → the fd number becomes free again.
 
 ## 8. The Shell
 - Command-line interface, used for system management, file manipulation, development, scripting.
-- Typing `ls` = ask the shell to run the program in the **file** named `ls`.
+- Typing `ls` = ask the shell to run the program in the **file** named `ls` (not a shell built-in; your own program in that place would run the same way).
 - **I/O redirection**:
 	- `ls > out` — output to file `out`
 	- `grep x < out` — input from file `out`
@@ -96,10 +94,10 @@ else          printf("parent\n");
 ```
 - `fork` creates a **copy of the calling process's memory** (instructions + data + stack).
 - **Returns in both processes**:
-  - Parent: child's **PID** (> 0)
-  - Child: **0**
+	- Parent: child's **PID** (> 0)
+	- Child: **0**
 - Demo output was **interleaved character by character** — both processes run truly in parallel (QEMU emulates multiple cores).
-- In xv6 parent and child are identical except fork's return value; each has its **own separate memory** (both think memory starts at 0).
+- In xv6 parent and child are identical except fork's return value; each has its **own separate memory** (both think memory starts at 0) → a variable changed in one is not seen by the other.
 - The **fd table is copied too** → child sees the same open files.
 
 ## 10. exec — exec.c
@@ -108,47 +106,55 @@ char *argv[] = { "echo", "this", "is", "echo", 0 };
 exec("echo", argv);
 printf("exec failed!\n");
 ```
-- Loads instructions from a file and **replaces the current process's memory**, then starts executing it.
-- `argv` is an array of string pointers ending with **0 (null pointer)** — C arrays don't carry their length, so the kernel scans until the null.
-- **Does not return** on success (nothing left to return to); returns **-1** only on error (e.g. file not found).
-- **Preserves the fd table**.
+- Loads instructions from a file and **replaces the current process's memory**, then starts executing it at `main(argc, argv)`.
+- `argv[0]` is by convention the program name; `echo` prints `argv[1..]` → `this is echo`.
+- `argv` ends with **0 (null pointer)** — C arrays don't carry their length, so the kernel scans until the null.
+- **Does not return** on success (the old program is gone); returns **-1** only on error (e.g. file not found) → code after `exec` runs only on failure.
+- Same process afterwards: **PID unchanged**, **fd table preserved**.
+- What happens to the old program: the kernel builds a **new page table** for the new image first, then frees the **old memory** (the program file on disk is untouched). If loading fails half-way, the old image is still there to return to.
 
 ## 11. fork + exec + wait — forkexec.c
 ```c
-int pid = fork();             // From here on, there are two processes
-if (pid == 0) {               // The child process goes here
-    exec("echo", argv);       // It becomes echo, printing "this is echo"
+int pid = fork();             // from here on, there are two processes
+if (pid == 0) {               // the child goes here
+    exec("echo", argv);       // it becomes echo, printing "this is echo"
     printf("exec failed!\n");
-    exit(1);                  // If it fails, it ends with status 1
+    exit(1);                  // only if exec failed: end with status 1
 } else {
     int status;
-    wait(&status);         // Stop and wait for the child process to finish
+    wait(&status);            // stop and wait for the child to finish
     printf("the child exited with status %d\n", status);
 }
 ```
+![MIT6S081_LEC01_fork_exec_wait|650](HW/Picture/MIT6S081_LEC01_fork_exec_wait.png)
 - The standard Unix idiom to run a program **and regain control**: fork, child execs.
 - The shell does exactly this for every command; `wait` makes it wait before printing the next `$`.
+	- If the shell itself called `exec`, the shell would be replaced and gone.
 - `exit(n)` → `n` delivered to parent's `wait(&status)`. Convention: **0 = success**, 1 = error.
-- `wait` waits for **any** child, returns its PID; no children → returns **-1** immediately. Two children → call `wait` twice.
+- `wait` waits for **any** child (whichever exits first), returns its PID; no children → returns **-1** immediately.
+	- Two children → call `wait` twice; wait for all: `while (wait(0) != -1) ;`
+	- An exited child nobody has waited for is a **zombie**; if the parent exits first, `init` adopts and reaps it.
 - A child **cannot wait for its parent**.
 - Output order between parent and child is **not guaranteed** (exec is slow: reads file from disk, allocates memory).
 
-> 💡 fork copies all memory only for exec to throw it away — wasteful for big programs. Later labs implement **copy-on-write fork** to avoid the copy.
+> 💡 fork copies all memory only for exec to throw it away — wasteful for big programs. A later lab implements **copy-on-write fork** to avoid the copy.
 
 ## 12. I/O Redirection — redirect.c
 ```c
 if (fork() == 0) {
-    close(1);                                  // close fd 1
+    close(1);                                  // close fd 1 (console)
     open("output.txt", O_WRONLY | O_CREATE);   // guaranteed to return 1
-    exec("echo", argv);                // echo this is echo > output.txt
+    exec("echo", argv);                        // echo this is echo > output.txt
 }
 ```
+![MIT6S081_LEC01_redirect_fd|700](HW/Picture/MIT6S081_LEC01_redirect_fd.png)
 - **`open` returns the lowest unused fd** → after `close(1)`, the file becomes fd 1.
 - `echo` just writes to fd 1 — it has **no idea** about redirection; only the shell knows.
 - Done in the **child**, so the shell's own fd 1 is unchanged.
 - This is why **fork and exec are separate**: between them, the child still runs the shell's code and can rearrange fds.
+- `grep x < out` works the same way with `close(0)` + `open("out", O_RDONLY)`.
 
 ## 13. Takeaways
 - Interfaces are simple: pass integers (fds, PIDs) back and forth.
 - Functionality behind them is sophisticated (creating/copying processes).
-- Simple abstractions **combine** in useful ways (redirection).
+- Simple abstractions **combine** in useful ways (redirection) — "everything is a file": file, console and pipe all use the same `read`/`write`.

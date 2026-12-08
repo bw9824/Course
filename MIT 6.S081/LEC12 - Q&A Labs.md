@@ -1,11 +1,7 @@
-# LEC12 - Q&A Labs
+# Q&A: Copy-on-Write Lab (cow)
 
-## Big Picture
 - Live walkthrough of the **copy-on-write (COW) fork** lab, driven by test failures.
-- OS lessons: write-protecting shared pages, the **COW page-fault handler**, **reference counting** physical pages, and why **`copyout` must handle COW** (kernel writes bypass the MMU).
-- Debugging lesson: small steps; each crash tells you the next thing to fix.
-
----
+- Lessons: write-protecting shared pages, the **COW page-fault handler**, **reference counting** physical pages, and why **`copyout` must handle COW** (kernel writes bypass the MMU).
 
 ## 1. Why COW Fork
 - Avoid copying pages that are never modified after `fork`.
@@ -13,12 +9,14 @@
 - Also: less **peak RAM**, **faster `fork`**.
 - Downside: if the program ends up writing every page, you pay all the copies **plus** a page fault per page. In practice usually a net win.
 - Main challenges:
-  1. Don't **free** a shared page until the last user is done → bookkeeping
-  2. **`copyout`** writes user memory without going through the MMU → must mimic the page fault
+	1. Don't **free** a shared page until the last user is done → bookkeeping
+	2. **`copyout`** writes user memory without going through the MMU → must mimic the page fault
 
 ## 2. Strategy
 - Take **small steps** (5–10 lines), get each working before moving on. Surprises always appear; a full up-front solution often wastes time.
 - Next step = whatever **panic / crash / test failure** shows up next.
+
+![MIT6S081_LEC12_cow_steps|750](HW/Picture/MIT6S081_LEC12_cow_steps.png)
 
 ## 3. Step 1: Share Pages in fork (`uvmcopy`)
 - Test `simpletest`: allocates more than half of memory, then forks → plain copying runs out of memory.
@@ -35,7 +33,7 @@ if (mappages(new, i, PGSIZE, pa, flags) != 0) goto err;
 flags = PTE_FLAGS(*pte);   // child gets the same, write-protected
 ```
 - Now: `scause = 15` (**store page fault**), pid 3, `sepc = 0x9da`.
-  - Not in `cowtest.asm` — pid 3 is the **shell's child before `exec`**. In `sh.asm`, 0x9da is a store in the prologue of `parsecmd` (saving registers on the **stack**) → as expected, the first thing after fork is writing the stack.
+	- Not in `cowtest.asm` — pid 3 is the **shell's child before `exec`**. In `sh.asm`, 0x9da is a store in the prologue of `parsecmd` (saving registers on the **stack**) → as expected, the first thing after fork is writing the stack.
 
 ## 4. Step 2: The COW Fault Handler
 In `usertrap`:
@@ -95,6 +93,9 @@ if (still) return;
 ## 6. Step 4: copyout and COW
 - `filetest`: `read` returns **-1** in several forked children. Prints show `argfd` fails: **fd 9 doesn't exist** — and every child got fd 9.
 - Cause: `pipe()` returns fds via **`copyout`** into the user array. `copyout` uses `walkaddr` + direct physical write → **doesn't check `PTE_W`**, no MMU involved → writes the **shared** COW page → every child sees the same fds.
+
+![MIT6S081_LEC12_copyout|650](HW/Picture/MIT6S081_LEC12_copyout.png)
+
 - Fix in `copyout`:
 ```c
 if (va0 >= MAXVA) return -1;

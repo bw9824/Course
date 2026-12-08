@@ -1,11 +1,7 @@
-# LEC13 - Sleep and Wakeup
+# Sleep and Wakeup
 
-## Big Picture
 - **Coordination**: a thread needs to **wait for a specific event** (pipe not empty, disk read done, child exited). xv6's tool: **`sleep` / `wakeup`**.
-- Central danger: the **lost wakeup** problem → why `sleep` takes a **lock** argument.
-- Also: how threads **exit** and how **kill** works safely.
-
----
+- Central danger: the **lost wakeup** problem → why `sleep` takes a **lock** argument. Also: how threads **exit** and how **kill** works safely.
 
 ## 1. Two Rules From Thread Switching
 **Rule 1: hold `p->lock` across `swtch`.**
@@ -75,6 +71,10 @@ while (tx_done == 0) {
   acquire(&uart_tx_lock);
 }
 ```
+
+
+![MIT6S081_LEC13_lost_wakeup|700](HW/Picture/MIT6S081_LEC13_lost_wakeup.png)
+
 - **Demo**: `init` prints a few chars, then **hangs**. Typing a key un-sticks it (UART's single interrupt routine for input also calls `wakeup`) — by luck. `cat README` stalls every few characters.
 - Need to close the window between **releasing the condition lock** and **marking the process SLEEPING**.
 
@@ -109,6 +109,8 @@ void wakeup(void *chan) {
   }
 }
 ```
+![MIT6S081_LEC13_sleep_locks|650](HW/Picture/MIT6S081_LEC13_sleep_locks.png)
+
 Why it works: from checking the condition until the scheduler has switched away, the sleeper **always holds either the condition lock or `p->lock`**. `wakeup` needs the condition lock (to be called) and `p->lock` (to inspect the process) → it can only see the process **after** it's fully asleep.
 
 ## 6. Always Sleep in a Loop
@@ -149,14 +151,14 @@ Two problems:
 ## 9. kill()
 - Can't stop the target immediately (might be mid-update in the kernel).
 - `kill(pid)` only:
-  - sets **`p->killed = 1`**
-  - if **SLEEPING** → make it **RUNNABLE** (so it returns from `sleep`)
+	- sets **`p->killed = 1`**
+	- if **SLEEPING** → make it **RUNNABLE** (so it returns from `sleep`)
 - Target **checks `killed` at safe points** and calls `exit()` itself:
-  - in `usertrap` **before** a syscall and **after** a syscall/interrupt (e.g. a timer interrupt while in user space) — no locks held, nothing half done
+	- in `usertrap` **before** a syscall and **after** a syscall/interrupt (e.g. a timer interrupt while in user space) — no locks held, nothing half done
 - So there may be a **delay** between `kill` and actual exit.
 - Sleeping in a syscall:
-  - Loops where bailing out is safe check `killed` (e.g. `piperead`, console read — otherwise a process waiting for keyboard input might wait until tomorrow) → return error → `usertrap` sees `killed` → exit.
-  - Loops where bailing out is **not** safe don't check (e.g. waiting for a **disk read** in the middle of creating a file) → finish the whole FS operation first.
+	- Loops where bailing out is safe check `killed` (e.g. `piperead`, console read — otherwise a process waiting for keyboard input might wait until tomorrow) → return error → `usertrap` sees `killed` → exit.
+	- Loops where bailing out is **not** safe don't check (e.g. waiting for a **disk read** in the middle of creating a file) → finish the whole FS operation first.
 - xv6 has no permission check; Linux requires the same **user ID** to kill another process.
 
 ## 10. Q&A Notes

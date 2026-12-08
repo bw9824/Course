@@ -1,12 +1,4 @@
-# LEC04 - Page Tables
-
-## Big Picture
-- Goal: **memory isolation** — each app (and the kernel) gets its **own address space**.
-- Mechanism: **page tables**, walked by hardware (the **MMU**).
-- Page tables are a **level of indirection fully controlled by the OS** → enables many tricks later (page faults, COW...).
-- This lecture: mechanisms + xv6's kernel address space setup.
-
----
+# Page Tables
 
 ## 1. The Problem
 - All programs (kernel, shell, cat) live in one physical memory (DRAM).
@@ -20,11 +12,7 @@
 > 💡 Physical memory can run out: `kalloc` keeps a list of free pages and returns null when empty; the OS should propagate the error to the app gracefully.
 
 ## 2. Paging Hardware: MMU + satp
-```
-CPU --virtual address--> MMU --physical address--> memory
-                          |
-                     satp → page table (stored in RAM)
-```
+![MIT6S081_LEC04_mmu|550](HW/Picture/MIT6S081_LEC04_mmu.png)
 - Once the MMU is on, **every address** in an instruction is a **virtual address**.
 - The page table (map) is stored **in memory**; the MMU just walks it.
 - **`satp`** register holds the **physical address** of the root of the map.
@@ -36,20 +24,15 @@ CPU --virtual address--> MMU --physical address--> memory
 - Virtual address = **index** (which page) + **offset** (byte within page, 12 bits since 2^12 = 4096).
 
 **RISC-V (Sv39) on our processor:**
-```
-Virtual  (64 bits): | unused (25) | index (27) | offset (12) |   → 2^39 = 512 GB address space
-Physical (56 bits): | PPN (44)                 | offset (12) |
-```
+![MIT6S081_LEC04_va_pte|650](HW/Picture/MIT6S081_LEC04_va_pte.png)
+- Virtual: 25 unused + 27-bit index (= L2 + L1 + L0, 9 bits each) + 12-bit offset → 2^39 = **512 GB**.
+- Physical: 44-bit **PPN** (physical page number) + 12-bit offset = 56 bits.
 - Top 25 bits unused → room for bigger address spaces in future processors.
 - 56-bit physical addresses chosen by hardware designers (technology trend prediction + margin). Physical memory may be bigger than one virtual address space, and vice versa.
 
 ## 4. Three-Level Page Table
 A flat table with 2^27 entries per process would still fill memory. Real RISC-V structure:
-```
-VA index (27 bits) = | L2 (9) | L1 (9) | L0 (9) |
-
-satp → [top directory] --L2--> [middle directory] --L1--> [bottom directory] --L0--> PPN + offset
-```
+![MIT6S081_LEC04_sv39_walk|700](HW/Picture/MIT6S081_LEC04_sv39_walk.png)
 - Each directory = **one 4 KB page** of **512 PTEs** (4096 / 8 bytes).
 - Each PTE in a directory holds the **physical page number** of the next level.
 - **Advantage**: unused parts of the address space need **no directories at all**. An address space with only page 0 needs just **3 directories** (one per level), instead of 2^27 entries.
@@ -58,18 +41,19 @@ satp → [top directory] --L2--> [middle directory] --L1--> [bottom directory] -
 - Translation fails (invalid entry) → hardware refuses → **page fault** (handled by the OS, later lecture).
 
 ## 5. Page Table Entry (64 bits)
-```
-| reserved (10) | PPN (44) | flags (10) |
-```
-| Flag | Meaning |
-|---|---|
+- Layout (see the figure in §3): reserved 10 | **PPN 44** | flags 10.
+- Macros in `riscv.h`: `PTE2PA(pte) = (pte >> 10) << 12`, `PA2PTE(pa) = (pa >> 12) << 10`, `PX(level, va)` = the 9-bit index for that level.
+| Flag  | Meaning                                   |
+| ----- | ----------------------------------------- |
 | **V** | Valid — entry can be used for translation |
-| **R** | Can read |
-| **W** | Can write |
-| **X** | Can execute instructions |
-| **U** | Accessible from user mode |
+| **R** | Can read                                  |
+| **W** | Can write                                 |
+| **X** | Can execute instructions                  |
+| **U** | Accessible from user mode                 |
 
-(Other flag bits matter less for now.)
+| **A** / **D** | Accessed / dirty — set by hardware (used in the pgtbl lab's `pgaccess`) |
+| **RSW**       | 2 bits reserved for software (e.g. mark a COW page)                     |
+- An entry with V = 1 but R = W = X = 0 points to the **next-level directory**; otherwise it's a **leaf**.
 
 ## 6. TLB
 - Naively every memory access = **3 extra memory reads** (one per level) → expensive.
@@ -84,28 +68,29 @@ satp → [top directory] --L2--> [middle directory] --L1--> [bottom directory] -
 - Determined by **board designers**, not the OS (documented in the SiFive board manual's memory map).
 - A **demultiplexer / memory controller** inside the chip routes each physical address to DRAM or a device.
 
-| Physical address | What |
-|---|---|
-| 0x0 | Unused |
-| 0x1000 | **Boot ROM** — runs first at power on, then jumps to 0x80000000 |
-| 0x02000000 | **CLINT** (interrupt-related) |
-| 0x0C000000 | **PLIC** (interrupt controller) |
-| 0x10000000 | **UART0** (console / display) |
-| 0x10001000 | **VIRTIO disk** |
-| 0x80000000 | **DRAM** starts (KERNBASE); xv6 uses up to 128 MB (PHYSTOP) |
+| Physical address | What                                                            |
+| ---------------- | --------------------------------------------------------------- |
+| 0x0              | Unused                                                          |
+| 0x1000           | **Boot ROM** — runs first at power on, then jumps to 0x80000000 |
+| 0x02000000       | **CLINT** (interrupt-related)                                   |
+| 0x0C000000       | **PLIC** (interrupt controller)                                 |
+| 0x10000000       | **UART0** (console / display)                                   |
+| 0x10001000       | **VIRTIO disk**                                                 |
+| 0x80000000       | **DRAM** starts (KERNBASE); xv6 uses up to 128 MB (PHYSTOP)     |
 
 - Addresses below 0x80000000 are **devices**: load/store there talks to the device = **memory-mapped I/O**.
 
 ## 8. xv6 Kernel Virtual Address Space
+![MIT6S081_LEC04_kernel_as|600](HW/Picture/MIT6S081_LEC04_kernel_as.png)
 - At boot, paging is off. `kvminit` builds the kernel's page table.
 - Mostly **identity mapping**: VA == PA (keeps xv6 simple).
 - Exceptions:
-  - **Kernel stacks** mapped **high**, each with an **unmapped guard page** below (PTE invalid). Stack overflow → page fault → immediate panic, instead of silent corruption. Guard page uses **no physical memory**.
-  - So each kernel stack page is **mapped twice** (high address + its identity address). Page tables allow one-to-one, one-to-many, many-to-one mappings.
-  - **Trampoline** page at the top (next lecture).
+	- **Kernel stacks** mapped **high**, each with an **unmapped guard page** below (PTE invalid). Stack overflow → page fault → immediate panic, instead of silent corruption. Guard page uses **no physical memory**.
+	- So each kernel stack page is **mapped twice** (high address + its identity address). Page tables allow one-to-one, one-to-many, many-to-one mappings.
+	- **Trampoline** page at the top (next lecture).
 - Permissions:
-  - Kernel **text: R-X** (can't write code → catch bugs early)
-  - Kernel **data: RW-** (can't execute data)
+	- Kernel **text: R-X** (can't write code → catch bugs early)
+	- Kernel **data: RW-** (can't execute data)
 - Free memory (between end of kernel and PHYSTOP) holds user processes' page tables, text, data. Running out → `fork`/`exec` return error.
 - Every process has a kernel stack.
 
@@ -121,8 +106,8 @@ kvmmap(TRAMPOLINE, (uint64)trampoline, PGSIZE, PTE_R | PTE_X);
 ```
 - Constants come from **`memlayout.h`** (the manual's memory map as C constants).
 - `vmprint` after mapping UART0 (0x10000000):
-  - top-level entry **0** → middle-level entry **128** → bottom entry → PA 0x10000000, flags R W V
-  - check: `0x10000000 >> 12 >> 9` = 0x80 = **128** ✓
+	- top-level entry **0** → middle-level entry **128** → bottom entry → PA 0x10000000, flags R W V
+	- check: `0x10000000 >> 12 >> 9` = 0x80 = **128** ✓
 
 ## 10. kvminithart: Turning Paging On
 ```c

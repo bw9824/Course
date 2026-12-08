@@ -1,12 +1,7 @@
-# LEC22 - Meltdown
+# Meltdown
 
-## Big Picture
 - Kernel security so far = **isolation**: user/supervisor mode, page tables, defensive syscall code.
-- **Meltdown (2018)**: user code could read **kernel memory** despite page-table protections — a surprising break of a basic assumption.
-- A **micro-architectural attack**: exploits hidden CPU implementation details (often only guessed at). Meltdown is fixable and now fixed, but raised fears of more such attacks.
-- Two ingredients: **speculative execution** + **CPU cache timing**.
-
----
+- **Meltdown (2018)**: user code could read **kernel memory** despite page-table protections — a **micro-architectural** attack built from **speculative execution** + **CPU cache timing**. Fixable, and now fixed.
 
 ## 1. The Precondition
 - At the time, operating systems mapped the **whole kernel into every process's page table**, with the user-access bit (`PTE_U`) **clear**.
@@ -31,6 +26,8 @@ If CPUs behaved exactly as the manual says, the attack would simply fault on the
 - Because OSes didn't switch page tables on syscalls, the **L1 held both user and kernel data** while in user space (the permissions decided a fault, not the presence of data).
 - Micro-architecture is invisible **architecturally** but **visible through timing**: a cached load returns in a few cycles, an uncached one in ~100× that. With a cycle-accurate timer you can tell the difference.
 
+![MIT6S081_LEC22_flush_reload|750](HW/Picture/MIT6S081_LEC22_flush_reload.png)
+
 ## 3. Flush + Reload (a covert channel, not itself an exploit)
 - Answers "did some code touch memory address X?" — but only for memory **you're allowed to access**.
 - **Flush** the cache line for X (Intel's `clflush`, or by loading enough other data to evict it).
@@ -54,6 +51,8 @@ If CPUs behaved exactly as the manual says, the attack would simply fault on the
 - Likely: it works reliably when the kernel data is already in the **L1 cache**; for data not in L1, the speculative load may or may not do all the work to fetch from RAM — an effective race — so it occasionally works. The exact conditions aren't fully understood.
 
 ## 7. Fixes
+![MIT6S081_LEC22_kpti|700](HW/Picture/MIT6S081_LEC22_kpti.png)
+
 **Software — KAISER / KPTI (deployed within weeks):**
 - **Don't map the kernel in user page tables** (except a tiny trampoline) — switch page tables on syscalls, exactly like **xv6**.
 - Then the kernel virtual address is **meaningless** in user space (no translation, not in the TLB) → the CPU can't speculatively load its data → attack fails.

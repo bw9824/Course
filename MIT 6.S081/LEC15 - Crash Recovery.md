@@ -1,12 +1,7 @@
-# LEC15 - Crash Recovery
+# Crash Recovery
 
-## Big Picture
-- Problem: a **crash** (power failure, kernel panic) in the middle of a **multi-step file system operation** can leave the **on-disk** FS **inconsistent** (a block in two files, an inode used twice...).
-- (Not about disks dying/catching fire — that needs backups.)
+- Problem: a **crash** (power failure, kernel panic) in the middle of a **multi-step file system operation** can leave the **on-disk** FS **inconsistent** (a block in two files, an inode used twice...). (Not about disks dying — that needs backups.)
 - Solution: **logging** (from the database world) → FS operations become **atomic**, recovery is **fast**.
-- xv6's log is minimal and slow; ext3 (next lecture) shows a fast one. Last xv6 lecture — papers from now on.
-
----
 
 ## 1. What Can Go Wrong
 After a crash, **only what's on disk survives** — memory (processes, fds, caches) is gone.
@@ -38,11 +33,11 @@ Disk = **log** region + **file system** region.
 **Recovery on reboot**: read the header. `n == 0` → nothing. `n > 0` → re-install all `n` blocks, then clean.
 
 **Crash cases:**
-| Crash point | After recovery |
-|---|---|
-| Before commit | Nothing installed → as if the syscall never ran |
-| After commit, before/during install | Recovery re-installs everything → as if the syscall completed |
-| During install / before clean | Installs again — safe because install is **idempotent** (writing the same value to the same block again does no harm) |
+| Crash point                         | After recovery                                                                                                        |
+| ----------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| Before commit                       | Nothing installed → as if the syscall never ran                                                                       |
+| After commit, before/during install | Recovery re-installs everything → as if the syscall completed                                                         |
+| During install / before clean       | Installs again — safe because install is **idempotent** (writing the same value to the same block again does no harm) |
 
 - **Commit point** = writing the header block. Assumption: a **single sector write is atomic** (all or nothing).
 - **Write-ahead rule**: never install (write to home location) until **all** of the operation's writes are in the log and committed.
@@ -50,11 +45,9 @@ Disk = **log** region + **file system** region.
 - (An "append" isn't idempotent, but the log operates on block writes; append is a higher-level FS operation made atomic by the log.)
 
 ## 4. xv6 Log Structure
-```
-on disk:   [ header: n, block#[0..n-1] ][ data 0 ][ data 1 ] ... [ data n-1 ]
-           block 2                       blocks 3 ... 31
-in memory: struct logheader { n; block[] }   + the actual data lives in the buffer cache
-```
+![MIT6S081_LEC15_log_commit|750](HW/Picture/MIT6S081_LEC15_log_commit.png)
+- On disk: **header block (block 2)** = `n` + the home block number of each logged block; **blocks 3–31** hold the logged data.
+- In memory: `struct logheader { n; block[] }`; the block contents themselves live (pinned) in the buffer cache.
 
 ## 5. Code
 ### Transactions: begin_op / end_op

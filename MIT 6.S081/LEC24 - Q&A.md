@@ -1,10 +1,7 @@
-# LEC24 - Q&A
+# Q&A: Network and mmap Labs
 
-## Big Picture
 - Final Q&A: the **net lab** (e1000 driver) and **mmap**, plus what classes to take next.
-- OS lessons: how a driver coordinates with hardware via **DMA rings** (producer/consumer, ownership), why **no lock** is needed in `receive`, why the **while loop**, what **mbufs** are, and what **mmap** buys you over read/write/lseek.
-
----
+- Lessons: how a driver coordinates with hardware via **DMA rings** (producer/consumer, ownership), why **no lock** is needed in `receive`, why the **while loop**, what **mbufs** are, and what **mmap** buys over read/write/lseek.
 
 ## 1. Hardware Picture
 - QEMU emulates a whole **board**: RISC-V processor (4 cores, L1/L2 caches) + RAM + devices on a bus; the **e1000 NIC** hangs off a (slower) **PCIe** bus.
@@ -21,8 +18,8 @@ kernel driver: ─────────────────────�
 ```
 - Driver = **`e1000_transmit`** + **`e1000_recv`**. `recv` runs in the **interrupt handler** (bottom half); `transmit` is called by kernel threads on behalf of processes (top half).
 - **Concurrency**:
-  - Many senders can be in `transmit` at once → **needs a lock** (the e1000 lock).
-  - Only **one** `recv` runs at a time (further interrupts are blocked until the current one is handled) → `recv` shares no data with a concurrent `recv`.
+	- Many senders can be in `transmit` at once → **needs a lock** (the e1000 lock).
+	- Only **one** `recv` runs at a time (further interrupts are blocked until the current one is handled) → `recv` shares no data with a concurrent `recv`.
 - `transmit` and `recv` operate on **separate** rings → the driver doesn't share data structures between them.
 
 ## 3. Why No Lock in receive (and why a lock causes a panic)
@@ -35,13 +32,10 @@ kernel driver: ─────────────────────�
 > 💡 Typically a bottom half does minimal work (grab packet, enqueue) and **never calls into the top half** — a separate top-half thread drains the queue. This driver calls up for simplicity.
 
 ## 4. DMA Rings
-```
-TX ring (in RAM):  [desc][desc][desc]...  (fixed size, wraps = "ring")
-                      ↑head(hardware)   ↑tail(software)
-```
+![MIT6S081_LEC24_rings|750](HW/Picture/MIT6S081_LEC24_rings.png)
 - **Producer/consumer** coordination:
-  - **TX**: software owns the **tail**, adds a descriptor at tail+1, advances tail. Hardware owns the **head**, sends the packet there, advances head. Descriptors between head and tail are **owned by the NIC** — software must not touch them.
-  - **RX**: hardware fills descriptors and sets the **DD (descriptor done) bit** in the status field; software checks the tail, consumes DD-set descriptors, advances tail.
+	- **TX**: software owns the **tail**, adds a descriptor at tail+1, advances tail. Hardware owns the **head**, sends the packet there, advances head. Descriptors between head and tail are **owned by the NIC** — software must not touch them.
+	- **RX**: hardware fills descriptors at the **head** and sets the **DD (descriptor done) bit**; software looks at **tail + 1**, consumes DD-set descriptors, gives each back by advancing the tail.
 - Head/tail are **control registers** on the NIC.
 - **Why a ring, not one register** (like the UART)? To absorb **bursts** — the NIC is very fast (gigabits/s); queue up many packets so it stays busy, and buffer incoming bursts for the OS to process.
 - **Queue full** → packets are **dropped** (one cause of packet loss; TCP may retransmit).
@@ -50,8 +44,8 @@ TX ring (in RAM):  [desc][desc][desc]...  (fixed size, wraps = "ring")
 - **Defined by the hardware** — the driver can't change their layout.
 - **RX descriptor**: an **address** (where the NIC should DMA the received packet in RAM) + a **status** field (NIC sets **DD** when a packet has arrived). Shaded fields filled by hardware, white by software.
 - **TX descriptor**: an **address** (where the data to send is) + a **command** field:
-  - **EOP** (end of packet): this is the last descriptor of the packet
-  - **RS** (report status): set a done bit when transmitted
+	- **EOP** (end of packet): this is the last descriptor of the packet
+	- **RS** (report status): set a done bit when transmitted
 
 ## 6. Code: transmit
 ```c

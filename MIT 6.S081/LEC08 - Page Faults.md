@@ -1,27 +1,22 @@
-# LEC08 - Page Faults
+# Page Faults
 
-## Big Picture
+## 0. Why Page Faults
 - Virtual memory gives two things:
-  1. **Isolation** (separate address spaces; user vs kernel)
-  2. **A level of indirection**: the kernel controls the VA → PA mapping
+	1. **Isolation** (separate address spaces; user vs kernel)
+	2. **A level of indirection**: the kernel controls the VA → PA mapping
 - So far xv6's mappings are **static** (set up once, at boot or fork/exec). **Page faults make them dynamic** → page tables + page faults = huge flexibility.
-- Features covered (all in Linux; none in unmodified xv6, which just kills the process on a user page fault):
-  - **Lazy allocation** (lazy lab)
-  - **Zero-fill on demand**
-  - **Copy-on-write fork** (cow lab)
-  - **Demand paging** (+ eviction)
-  - **Memory-mapped files** (mmap lab)
+- Features below are all in Linux; unmodified xv6 just kills the process on a user page fault.
 
----
+![MIT6S081_LEC08_pf_flow|750](HW/Picture/MIT6S081_LEC08_pf_flow.png)
 
 ## 1. Information Available on a Page Fault
 Page faults use the **same trap machinery** as syscalls.
 
-| Info | Where |
-|---|---|
-| **Faulting virtual address** | `stval` register |
-| **Type of fault** | `scause`: **12** = instruction, **13** = load, **15** = store (8 = ecall) |
-| **Faulting instruction address** | `sepc` → saved in `trapframe->epc` |
+| Info                             | Where                                                                     |
+| -------------------------------- | ------------------------------------------------------------------------- |
+| **Faulting virtual address**     | `stval` register                                                          |
+| **Type of fault**                | `scause`: **12** = instruction, **13** = load, **15** = store (8 = ecall) |
+| **Faulting instruction address** | `sepc` → saved in `trapframe->epc`                                        |
 
 - Why the instruction address? After **repairing the page table**, we **restart the same instruction** — now it succeeds.
 
@@ -69,6 +64,8 @@ On a page fault with `va < p->sz` (and above the stack):
 - Many BSS pages must all contain zero → map them all to **one physical zero page, read-only**.
 - On the first **write** to one: page fault → allocate a new page, zero it, map it **RW**, restart.
 
+![MIT6S081_LEC08_zero_fill|450](HW/Picture/MIT6S081_LEC08_zero_fill.png)
+
 Benefits:
 - Less memory (big global arrays may be mostly unused)
 - **Faster `exec`** — only write PTEs, no allocating/zeroing
@@ -79,12 +76,14 @@ Cost: each first write = a **page fault**, much more expensive than a store (tra
 - Shell: `fork` copies all pages → child immediately `exec`s → copies thrown away. Wasteful.
 - **COW**: child's PTEs point to the **same physical pages** as the parent. Map them **read-only in both** (isolation: one's writes must not be visible to the other).
 - On a write fault (say, in the child):
-  1. Allocate a new page, **copy** the faulting page into it
-  2. Map it **RW** in the child (now private)
-  3. The parent's page can be made **RW** too
-  4. Restart the instruction (return via `userret`)
+	1. Allocate a new page, **copy** the faulting page into it
+	2. Map it **RW** in the child (now private)
+	3. The parent's page can be made **RW** too
+	4. Restart the instruction (return via `userret`)
 - Same virtual address in both, since the address spaces are duplicates.
 - Usually only one page gets copied instead of four → less memory and **faster fork**.
+
+![MIT6S081_LEC08_cow|700](HW/Picture/MIT6S081_LEC08_cow.png)
 
 **How does the kernel know a write fault is COW and not a real error?**
 - PTE has 2 **RSW bits** (reserved for supervisor software) → use one as a **COW flag**.
@@ -105,8 +104,8 @@ Cost: each first write = a **page fault**, much more expensive than a store (tra
 - Which page? **LRU (least recently used)** — most common.
 - Prefer **non-dirty** pages: just mark the PTE invalid and reuse — no write to disk needed.
 - Hardware helps via PTE bits:
-  - **D (dirty)**: set when the page is written
-  - **A (accessed)**: set when read or written
+	- **D (dirty)**: set when the page is written
+	- **A (accessed)**: set when read or written
 - Implement LRU: periodically **clear the A bits** (e.g. every 100 ms); pages that still have A clear weren't recently used → eviction candidates. Famous: the **clock algorithm**.
 - In steady state an OS runs with **all memory in use**; starting something new means evicting something.
 
@@ -122,13 +121,13 @@ int munmap(void *va, size_t len);
 - Two processes writing the same file region: Unix guarantees nothing about ordering (same as with `write`); use **file locking** if needed.
 
 ## 7. Summary
-| Feature | Trick | Benefit |
-|---|---|---|
-| Lazy allocation | `sbrk` only grows size; allocate on fault | Don't pay for unused memory |
-| Zero-fill on demand | Share one RO zero page | Less memory, faster exec |
-| COW fork | Share RO, copy on write fault | Fast fork, less memory |
-| Demand paging | Load page from file on fault | Fast program start |
-| Eviction (LRU) | Write out / drop pages, use A/D bits | Use more than physical memory |
-| mmap | File-backed pages via VMA | File I/O via load/store |
+| Feature             | Trick                                     | Benefit                       |
+| ------------------- | ----------------------------------------- | ----------------------------- |
+| Lazy allocation     | `sbrk` only grows size; allocate on fault | Don't pay for unused memory   |
+| Zero-fill on demand | Share one RO zero page                    | Less memory, faster exec      |
+| COW fork            | Share RO, copy on write fault             | Fast fork, less memory        |
+| Demand paging       | Load page from file on fault              | Fast program start            |
+| Eviction (LRU)      | Write out / drop pages, use A/D bits      | Use more than physical memory |
+| mmap                | File-backed pages via VMA                 | File I/O via load/store       |
 
 Common pattern: **leave a PTE invalid or read-only on purpose → catch the fault → do the real work → fix the PTE → restart the instruction**.

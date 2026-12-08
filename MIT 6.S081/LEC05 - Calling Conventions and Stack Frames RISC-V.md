@@ -1,11 +1,4 @@
-# LEC05 - Calling Conventions and Stack Frames RISC-V
-
-## Big Picture
-- A practical lecture: RISC-V assembly, the **calling convention**, and the **stack**.
-- Needed for the traps lab: you'll work closely with **trapframes**, the **stack**, and assembly.
-- **gdb** is the main tool for inspecting all of this.
-
----
+# Calling Conventions and Stack Frames (RISC-V)
 
 ## 1. From C to the Processor
 ```
@@ -17,13 +10,13 @@ C → compiler → assembly (.s) → assembler → object/binary (.o) → proces
 - `kernel/kernel.asm` = the whole xv6 kernel in assembly, each instruction with its address.
 
 ## 2. RISC-V vs x86-64
-| | RISC-V | x86-64 |
-|---|---|---|
-| Type | **RISC** — reduced instruction set | **CISC** — complex instruction set |
-| Size | 2 manuals (~240 + ~135 pages) | 3 books, >15,000 instructions (added ~3/month since the 70s) |
-| Instructions | Simple, each does one small thing, few cycles | Many do several operations at once |
-| Openness | **Open source** ISA (from a UC Berkeley research project) | Proprietary (Intel, AMD) |
-| Why big | — | **Backwards compatibility** (never deprecate), SIMD instructions |
+|              | RISC-V                                                    | x86-64                                                           |
+| ------------ | --------------------------------------------------------- | ---------------------------------------------------------------- |
+| Type         | **RISC** — reduced instruction set                        | **CISC** — complex instruction set                               |
+| Size         | 2 manuals (~240 + ~135 pages)                             | 3 books, >15,000 instructions (added ~3/month since the 70s)     |
+| Instructions | Simple, each does one small thing, few cycles             | Many do several operations at once                               |
+| Openness     | **Open source** ISA (from a UC Berkeley research project) | Proprietary (Intel, AMD)                                         |
+| Why big      | —                                                         | **Backwards compatibility** (never deprecate), SIMD instructions |
 
 - Neither is fundamentally better; it's a design trade-off.
 - RISC is everywhere: **ARM** (Qualcomm Snapdragon in Android phones, Apple chips) is also RISC.
@@ -50,19 +43,19 @@ loop:
 - Registers are the fastest storage → use memory only when out of registers.
 - Always refer to them by **ABI name**.
 
-| ABI name | Use | Saver |
-|---|---|---|
-| `ra` | Return address | Caller |
-| `sp` | Stack pointer | Callee |
-| `gp`, `tp` | Global / thread pointer | — |
-| `t0`–`t6` | Temporaries | Caller |
-| `s0`/`fp` | Saved register / **frame pointer** | Callee |
-| `s1`–`s11` | Saved registers | Callee |
-| `a0`–`a1` | Function args / **return values** | Caller |
-| `a2`–`a7` | Function args | Caller |
+| ABI name   | Use                                | Saver  |
+| ---------- | ---------------------------------- | ------ |
+| `ra`       | Return address                     | Caller |
+| `sp`       | Stack pointer                      | Callee |
+| `gp`, `tp` | Global / thread pointer            | —      |
+| `t0`–`t6`  | Temporaries                        | Caller |
+| `s0`/`fp`  | Saved register / **frame pointer** | Callee |
+| `s1`–`s11` | Saved registers                    | Callee |
+| `a0`–`a1`  | Function args / **return values**  | Caller |
+| `a2`–`a7`  | Function args                      | Caller |
 
 - **Caller-saved**: NOT preserved across a call — the called function may overwrite them. If the caller needs them afterwards, it saves them.
-  - e.g. `ra` must be caller-saved: every function call overwrites it.
+	- e.g. `ra` must be caller-saved: every function call overwrites it.
 - **Callee-saved**: preserved — the called function must restore them before returning.
 - More than 8 args → extra args go on the stack.
 - All registers are 64 bits; smaller types are sign- or zero-extended.
@@ -71,22 +64,12 @@ loop:
 > 💡 Why are `s1` and `s2`–`s11` not adjacent? Likely because of **compressed (16-bit) instructions**, which can only use registers x8–x15 (`s0`, `s1`, `a0`–`a5`). Normal RISC-V instructions are 32 bits.
 
 ## 5. The Stack
-```
-high addresses
- +-----------------+
- | caller's frame  |
- +-----------------+ <- fp (s0): top of current frame
- | return address  |    fp - 8
- | previous fp     |    fp - 16
- | saved registers |
- | local variables |
- +-----------------+ <- sp: bottom of stack
-low addresses   (stack grows DOWN)
-```
+![MIT6S081_LEC05_stack_frames|500](HW/Picture/MIT6S081_LEC05_stack_frames.png)
 - Each function call creates its own **stack frame** by moving `sp` (subtraction = grow).
 - Frames hold saved registers, local variables, extra arguments; sizes differ per function.
 - Always at **fixed offsets from `fp`**: the **return address** and the **previous frame pointer**.
-- Previous fp lets you walk back: on return, restore fp → points to the caller's frame.
+- Previous fp lets you walk back: on return, restore fp → points to the caller's frame. Following the chain of saved fps = **backtrace**.
+- In xv6 each kernel stack is **one page**, so a backtrace loop can stop when fp leaves that page (`PGROUNDUP(fp)`).
 - The compiler generates frames following the calling convention:
 ```
 prologue   (make frame, save ra / registers)
@@ -117,23 +100,23 @@ sum_then_double:
 - Example: `struct person { int id; int age; }` → in gdb `p *p` shows `{id = 1215, age = 22}`; `x/2x p` shows the raw memory.
 
 ## 8. gdb Cheat Sheet
-| Command | What it does |
-|---|---|
-| `tui enable` | Text UI with source window |
-| `layout asm` / `layout reg` / `layout split` / `layout source` | Show assembly / registers / C+asm / C |
-| `focus reg` | Choose which window arrow keys scroll |
-| `b sum_to`, `b *0x80...` | Breakpoint |
-| `b sum_to if i == 5` | **Conditional** breakpoint |
-| `watch i` | **Watchpoint** — stop when value changes |
-| `info break` | List breakpoints (and hit counts) |
-| `delete` | Delete all breakpoints |
-| `info reg` (`i r`) | Registers |
-| `info frame` (`i frame`) | Current frame: level, saved pc, caller frame, args, saved registers |
-| `bt` | **Backtrace**: whole call stack (e.g. `usertrap → syscall → sys_demo → demo4 → dummymain`) |
-| `frame 3` | Switch to another frame to inspect it |
-| `info args`, `info locals` | Arguments, local variables |
-| `p *argv@argc` | Print array elements |
-| `apropos tui` | Search gdb help |
+| Command                                                        | What it does                                                                               |
+| -------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| `tui enable`                                                   | Text UI with source window                                                                 |
+| `layout asm` / `layout reg` / `layout split` / `layout source` | Show assembly / registers / C+asm / C                                                      |
+| `focus reg`                                                    | Choose which window arrow keys scroll                                                      |
+| `b sum_to`, `b *0x80...`                                       | Breakpoint                                                                                 |
+| `b sum_to if i == 5`                                           | **Conditional** breakpoint                                                                 |
+| `watch i`                                                      | **Watchpoint** — stop when value changes                                                   |
+| `info break`                                                   | List breakpoints (and hit counts)                                                          |
+| `delete`                                                       | Delete all breakpoints                                                                     |
+| `info reg` (`i r`)                                             | Registers                                                                                  |
+| `info frame` (`i frame`)                                       | Current frame: level, saved pc, caller frame, args, saved registers                        |
+| `bt`                                                           | **Backtrace**: whole call stack (e.g. `usertrap → syscall → sys_demo → demo4 → dummymain`) |
+| `frame 3`                                                      | Switch to another frame to inspect it                                                      |
+| `info args`, `info locals`                                     | Arguments, local variables                                                                 |
+| `p *argv@argc`                                                 | Print array elements                                                                       |
+| `apropos tui`                                                  | Search gdb help                                                                            |
 
 > 💡 The traps lab asks you to write your own **backtrace** by walking the frame-pointer chain.
 

@@ -1,22 +1,18 @@
-# LEC11 - Thread Switching
+# Thread Switching
 
-## Big Picture
 - Why multiple tasks: **time sharing** (many users/processes), **simpler program structure** (e.g. primes with processes), **parallel speed-up** on multicore.
 - **Thread** = one **serial execution**; its state = **PC + registers + stack**.
-- xv6 switches between processes **indirectly**: user → kernel thread → **scheduler thread** → another kernel thread → user.
-- Core mechanism: `swtch()` saves/restores **14 callee-saved registers**.
-
----
+- Core mechanism in xv6: `swtch()` saves/restores **14 callee-saved registers**.
 
 ## 1. Threads
 - A threading system **interleaves** many threads. Two strategies:
-  1. **Multiple CPUs**, one thread each
-  2. Each CPU **switches** among threads (needed when threads ≫ CPUs) — this lecture
+	1. **Multiple CPUs**, one thread each
+	2. Each CPU **switches** among threads (needed when threads ≫ CPUs) — this lecture
 - xv6 does both: threads run on all cores, each core switches.
 - **Shared memory?**
-  - xv6 **kernel threads** (one per process, runs its syscalls) **share kernel memory** → need locks.
-  - xv6 **user processes**: one thread each, no memory sharing.
-  - Linux allows **multiple threads per process sharing memory**.
+	- xv6 **kernel threads** (one per process, runs its syscalls) **share kernel memory** → need locks.
+	- xv6 **user processes**: one thread each, no memory sharing.
+	- Linux allows **multiple threads per process sharing memory**.
 - Alternatives to threads: **event-driven programming**, **state machines** — more efficient, but threads are the most **programmer-friendly**.
 
 ## 2. Challenges
@@ -30,36 +26,29 @@
 - **Preemptive scheduling**: the timer forcibly takes the CPU; the kernel then does a voluntary yield on the process's behalf. (Opposite: voluntary/cooperative scheduling.)
 
 ## 4. Thread States
-| State | Meaning |
-|---|---|
-| **RUNNING** | Executing on a CPU now (PC/registers are in CPU hardware) |
+| State        | Meaning                                                                       |
+| ------------ | ----------------------------------------------------------------------------- |
+| **RUNNING**  | Executing on a CPU now (PC/registers are in CPU hardware)                     |
 | **RUNNABLE** | Not running, but wants to as soon as possible — registers **saved in memory** |
-| **SLEEPING** | Waiting for an I/O event (next lecture) |
+| **SLEEPING** | Waiting for an I/O event (next lecture)                                       |
 
 Timer interrupt + yield: RUNNING → RUNNABLE (save CPU registers to memory). Scheduler picks it later: copy saved registers back into a CPU.
 
+![MIT6S081_LEC11_states|550](HW/Picture/MIT6S081_LEC11_states.png)
+
 ## 5. xv6 Picture (simplified)
-```
-user:    cc        ls        sh          (user thread: user stack, PC, registers)
-         | trap: save user regs in trapframe
-kernel:  cc's kernel thread (own kernel stack)
-         | switch: save kernel regs in context
-         ls's kernel thread → restore ls's context → finish syscall → restore trapframe → ls in user space
-```
+- Each user process has a **user thread** (user stack, PC, registers) and a **kernel thread** (own kernel stack) that runs its system calls and traps.
 - Never a direct user→user switch. Always: trap into kernel → kernel thread of old process → kernel thread of new process → return to user.
 
 ## 6. Full Picture (with scheduler threads)
-```
-P1 user ──timer──► P1 kernel thread ──swtch──► scheduler(CPU0) ──swtch──► P2 kernel thread ──► P2 user
-                    saves p1->context            loops proc table            restores p2->context
-```
+![MIT6S081_LEC11_switch_path|750](HW/Picture/MIT6S081_LEC11_switch_path.png)
 - A kernel thread can only `swtch` to **its CPU's scheduler thread**, never directly to another process.
 - Scheduler finishes putting P1 aside, scans the process table for a RUNNABLE process (could be P1 again), switches to it.
 - **Where is state saved?**
-  - User registers → **trapframe** (per process)
-  - Kernel thread registers → **`p->context`** (per process; one thread executes in one place → one context)
-  - Scheduler registers → **`cpu->context`** (in `struct cpu`, one per core; scheduler has no process)
-  - Trapframe holds what's needed for entering/leaving the kernel; context holds what's needed for kernel ↔ scheduler switches.
+	- User registers → **trapframe** (per process)
+	- Kernel thread registers → **`p->context`** (per process; one thread executes in one place → one context)
+	- Scheduler registers → **`cpu->context`** (in `struct cpu`, one per core; scheduler has no process)
+	- Trapframe holds what's needed for entering/leaving the kernel; context holds what's needed for kernel ↔ scheduler switches.
 - Each scheduler has its **own stack**, set up at boot (`start.s`/`entry.S`: the CPU's boot stack).
 - `yield` is called **by the kernel**, not by user code: on **timer interrupts**, and when a syscall must **wait for I/O** (`sleep`). The diagram is the same in both cases.
 

@@ -1,5 +1,4 @@
-
----
+# OS Organization and System Calls
 
 ## 1. Why Isolation
 - A bug in one app (e.g. your `primes`) must not affect other apps — especially not the shell you'd use to kill it.
@@ -15,11 +14,11 @@ Apps talk to hardware directly:
 ## 2. The Unix Interface Is Designed for Isolation
 The interface **abstracts** hardware so the kernel can sit in between:
 
-| Abstraction | Instead of | Lets the kernel |
-|---|---|---|
-| **Process** (`fork`) | CPU | Time-multiplex cores among processes |
-| **`exec`** memory image (+ `sbrk` to grow) | Physical memory | Control which physical memory each app uses |
-| **Files** | Disk blocks | Decide block placement; stop user A from reading user B's data |
+| Abstraction                                | Instead of      | Lets the kernel                                                |
+| ------------------------------------------ | --------------- | -------------------------------------------------------------- |
+| **Process** (`fork`)                       | CPU             | Time-multiplex cores among processes                           |
+| **`exec`** memory image (+ `sbrk` to grow) | Physical memory | Control which physical memory each app uses                    |
+| **Files**                                  | Disk blocks     | Decide block placement; stop user A from reading user B's data |
 
 - Example: the lab's RISC-V board has 4 cores. With 7 processes, the kernel runs one on a core ~100 ms, then switches — no process can run longer than that.
 - An app can't ask "give me physical addresses 1K–2K" — there's no such interface.
@@ -34,9 +33,9 @@ The interface **abstracts** hardware so the kernel can sit in between:
 ## 4. Hardware Support 1: User Mode / Kernel Mode
 - CPU has two modes (RISC-V calls kernel mode **supervisor mode**; also has a third, **machine mode**, mostly ignored in this course).
 
-| Mode | Can execute |
-|---|---|
-| User | **Unprivileged** instructions: add, sub, branches, jumps, procedure calls... |
+| Mode   | Can execute                                                                                                   |
+| ------ | ------------------------------------------------------------------------------------------------------------- |
+| User   | **Unprivileged** instructions: add, sub, branches, jumps, procedure calls...                                  |
 | Kernel | + **Privileged** instructions: set page-table register, disable clock interrupts, manipulate protection state |
 
 - The mode is literally **a bit in the processor**. When decoding a privileged opcode in user mode → refuse (like divide-by-zero) → **trap into the kernel**, which may kill the app.
@@ -49,11 +48,7 @@ The interface **abstracts** hardware so the kernel can sit in between:
 - If the OS gives processes **disjoint** physical memory, a process can't even *form* an address pointing to someone else's memory.
 - Each process gets its own address space starting at 0 (`ls` and `echo` both have address 0, mapped to different physical memory). The kernel has its own address space too.
 
-```
-| ls: 0 ... 2^n |   | echo: 0 ... 2^n |       user mode
--------------------------------------------------------
-|              kernel (own address space)  |   kernel mode
-```
+![MIT6S081_LEC03_isolation|600](HW/Picture/MIT6S081_LEC03_isolation.png)
 
 ## 6. Entering the Kernel: `ecall`
 - Boxes are too strict — apps need to call `read`, `write`, `fork`, `exit`.
@@ -64,7 +59,13 @@ user:   fork()  → stub: ecall with SYS_fork
 kernel: syscall() (syscall.c)  reads the number from a register,
         dispatches to sys_fork()
 ```
-- These user-side wrappers are called **system call stubs**.
+- These user-side wrappers are called **system call stubs** (generated from `user/usys.pl` into `usys.S`):
+```asm
+fork:
+    li a7, SYS_fork     # syscall number in a7
+    ecall               # trap into the kernel
+    ret                 # return value comes back in a0
+```
 - The kernel can check anything it wants in the syscall implementation — e.g. `write` must verify the buffer address really belongs to the app, so the kernel isn't tricked into touching other memory.
 - To take back the CPU from an infinite loop: kernel programs a **timer**; when it fires, control transfers to the kernel, which can switch processes.
 
@@ -80,6 +81,8 @@ kernel: syscall() (syscall.c)  reads the number from a register,
 **Monolithic** (most Unix, Linux, xv6): the whole OS runs in kernel mode.
 - ➖ Lots of code in kernel → more bugs (roughly a few bugs per few thousand lines) → more chance of a security bug.
 - ➕ **Tight integration** between subsystems (FS, VM, processes) → great performance (e.g. FS and VM share a page cache).
+
+![MIT6S081_LEC03_mono_micro|700](HW/Picture/MIT6S081_LEC03_mono_micro.png)
 
 **Microkernel**: run as little as possible in kernel mode.
 - Kernel keeps only IPC/message passing, minimal VM (page tables), CPU multiplexing.
@@ -120,6 +123,8 @@ all .o → linker (loader) → kernel
    - PLIC (interrupt controller, for disk and console)
    - buffer cache, inode cache, file system, disk
 4. `userinit()` creates the **first process**.
+
+![MIT6S081_LEC03_boot|750](HW/Picture/MIT6S081_LEC03_boot.png)
 
 ## 12. The First System Call
 - `userinit` uses a tiny program **`initcode`** (assembly, statically included in the kernel) because the file system can't run programs yet:

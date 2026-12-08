@@ -1,11 +1,7 @@
-# LEC23 - RCU
+# Multi-Core Scalability and RCU
 
-## Big Picture
 - Goal: **good multi-core performance for shared kernel data that is read much more than written.**
-- The kernel is a parallel program; locks give correctness but **prevent parallelism**.
-- **RCU (Read-Copy-Update)** (Linux): readers run with **no locks and no writes to shared memory**; writers do extra work. A big success for read-heavy data.
-
----
+- Locks give correctness but **prevent parallelism**. **RCU (Read-Copy-Update)** (Linux): readers take **no locks and write no shared memory**; writers do the extra work.
 
 ## 1. The Problem
 - Many processes making independent syscalls *should* run in parallel, but the kernel has **shared data** (memory, disk cache, inode cache, scheduler lists).
@@ -21,8 +17,8 @@ w_lock(l); ... write ...; w_unlock(l);    // one writer, never both
 - `r_lock` uses **compare-and-swap** (atomic "if `n == x`, set to `x+1`, else fail") in a loop to increment safely against concurrent writers/readers.
 - **Writer starvation**: with readers present (`n > 0`), a writer's CAS (expects `0`) keeps failing → may never acquire.
 - **The real killer — cache coherence**: each core caches `n` in its L1. Each CAS that changes `n` must **invalidate** every other core's copy (messages over the interconnect).
-  - `n` cores all calling `r_lock`: ~`n` trips through the loop, each costing ~`n` invalidation messages → **O(n²)** total.
-  - A read-only access that could've been satisfied from cache in a few cycles becomes an expensive **write** to shared data costing hundreds/thousands of cycles.
+	- `n` cores all calling `r_lock`: ~`n` trips through the loop, each costing ~`n` invalidation messages → **O(n²)** total.
+	- A read-only access that could've been satisfied from cache in a few cycles becomes an expensive **write** to shared data costing hundreds/thousands of cycles.
 - **Key insight**: any **write** to data cached by other cores forces cross-core communication; reads of unmodified data are cheap (local cache). We want readers that **never write anything**, including lock bookkeeping.
 
 ## 3. What Goes Wrong With No Reader Locks
@@ -34,9 +30,11 @@ Reading a list while a writer modifies it (writers still lock against each other
 RCU fixes all three by making **writers** more careful, so readers need no locks.
 
 ## 4. RCU Idea 1: Copy, Don't Modify in Place
+![MIT6S081_LEC23_rcu|700](HW/Picture/MIT6S081_LEC23_rcu.png)
+
 - Writers **never modify a list element's content in place**. To "update" element E2:
-  - Allocate a **new** E2′, fully initialize it (content + next pointer to E3)
-  - With a **single committing write**, switch E1's next pointer from E2 to E2′
+	- Allocate a **new** E2′, fully initialize it (content + next pointer to E3)
+	- With a **single committing write**, switch E1's next pointer from E2 to E2′
 - Pointer writes are **atomic** → a reader sees either the old or the new fully-valid element, never a half-update.
 - Works for structures updatable with **one committing pointer write**: **lists, trees**. Not **doubly-linked lists** (two pointers to each node, can't swap atomically). A tree update builds a new subtree and swaps a head pointer, sharing the unmodified parts.
 

@@ -1,11 +1,8 @@
-# LEC20 - Kernels and HLL
+# Kernels and High-Level Languages (Biscuit)
 
-## Big Picture
 - Question students keep asking: **in what language should you write a kernel?** Hotly debated, few facts.
-- Paper: "The benefits and costs of writing a POSIX kernel in a high-level language" — **Biscuit**, a Unix-like monolithic kernel in **Go** (garbage collected), compared against **Linux**.
-- No crisp answer, but data: HLL kernel is **feasible**, prevents many memory-safety exploits, costs roughly **5–15%** performance.
-
----
+- Paper: "The benefits and costs of writing a POSIX kernel in a high-level language" (2018) — **Biscuit**, a Unix-like monolithic kernel in **Go** (garbage collected), compared against **Linux**.
+- Result: an HLL kernel is **feasible**, prevents many memory-safety exploits, costs roughly **5–15%** performance.
 
 ## 1. Why C
 - **Full control** over memory allocation and freeing.
@@ -36,15 +33,16 @@
 ## 3. Methodology
 - Biscuit provides a subset of Linux syscalls with the **same arguments/conventions** → run the **same apps** (e.g. **NGINX**), same syscall traces, on both kernels.
 - **Why Go?**
-  - **Statically compiled** (not interpreted like Python), good compiler → high performance
-  - Designed for **systems programming**: easy to call assembly/foreign code, good concurrency support
-  - Has a **garbage collector** — the main thing to evaluate
+	- **Statically compiled** (not interpreted like Python), good compiler → high performance
+	- Designed for **systems programming**: easy to call assembly/foreign code, good concurrency support
+	- Has a **garbage collector** — the main thing to evaluate
 - **Rust** wasn't mature then. Today it might be chosen — but Rust **sidesteps** the question by needing no GC; the point was to measure GC's cost. A Rust Linux probably wouldn't beat C, roughly the same ballpark.
 
 ## 4. Biscuit Design
 - Classic **monolithic** kernel, like xv6 but more complete and faster.
 - User programs (in C) are **multi-threaded**; each user thread has a **kernel thread** = a **goroutine** (Go's threads, scheduled by the Go runtime, which also provides sleep/wakeup-like condition variables).
 - **Go runtime runs on bare hardware**: boots first; a small **shim** tricks it into thinking there's an OS underneath (e.g. gives it memory for its heap).
+![MIT6S081_LEC20_biscuit|650](HW/Picture/MIT6S081_LEC20_biscuit.png)
 - Features: multicore with fine-grained locking; journaling FS (like ext3); VM system with **VMAs** and `mmap`; full **TCP/IP** stack; high-performance drivers (**10 Gb NIC**, sophisticated disk driver).
 - **58 syscalls**, **~28,000 lines** (xv6: ~20 syscalls, <10K lines).
 - Each user process has its own page table; syscalls work like xv6 (args in registers, `SYSENTER` on x86, trapframe, return).
@@ -68,19 +66,16 @@
 - Linux uses both 2 and 3 and has trouble with them (search "too small to fail").
 
 **Biscuit's solution: reserve first.**
-```
-syscall entry:  reserve(max memory this syscall could need)   // wait here if needed
-                ... run syscall: allocations can never fail ...
-syscall exit:   return reservation to the pool
-```
+
+![MIT6S081_LEC20_reserve|700](HW/Picture/MIT6S081_LEC20_reserve.png)
 - At syscall start, **no locks/resources are held** → waiting is safe (no deadlock). While waiting, kernel can **evict caches** or **kill a process** to free memory.
 - No allocation-failure checks or error-handling code anywhere in the kernel.
 - **How much to reserve?** Too much (e.g. half of memory) limits concurrency.
-  - Go is easy to **statically analyze** (standard packages — the compiler uses them).
-  - Compute the syscall's **call graph**, its max depth, sum of live allocations along it (object sizes known).
-  - **Escape analysis**: memory allocated in a callee and returned to the caller stays live → add it to the caller.
-  - Worst case (conservative). Loops bounded by syscall arguments → **annotate** max bounds; **avoid recursion**; annotate max slice capacities (slices double when growing).
-  - A few days of work by hand → a reasonably tight bound per syscall.
+	- Go is easy to **statically analyze** (standard packages — the compiler uses them).
+	- Compute the syscall's **call graph**, its max depth, sum of live allocations along it (object sizes known).
+	- **Escape analysis**: memory allocated in a callee and returned to the caller stays live → add it to the caller.
+	- Worst case (conservative). Loops bounded by syscall arguments → **annotate** max bounds; **avoid recursion**; annotate max slice capacities (slices double when growing).
+	- A few days of work by hand → a reasonably tight bound per syscall.
 
 ## 7. Performance Optimizations
 - Same tricks as Linux: **large pages** for kernel text (fewer TLB misses), **per-CPU NIC transmit queues**, **RCU** read-lock-free directory cache.
@@ -100,7 +95,7 @@ syscall exit:   return reservation to the pool
 get():  return atomic_load(&head)      // no lock
 pop():  lock; h = head; atomic_store(&head, h->next); unlock; free(h)?  ← unsafe!
 ```
-  A concurrent reader may still hold `h` → **use-after-free**. Linux's fix: **RCU** — defer freeing until provably safe; but RCU critical sections have rules (e.g. can't sleep/schedule) → error-prone.
+	A concurrent reader may still hold `h` → **use-after-free**. Linux's fix: **RCU** — defer freeing until provably safe; but RCU critical sections have rules (e.g. can't sleep/schedule) → error-prone.
 - With GC: **non-issue**, freed only when unreachable.
 
 **CVEs**: of the Linux CVEs examined, ~40 memory-safety bugs (use-after-free, double free, out of bounds): **8 disappear** in Go (GC), **32 become panics** (bounds checks) instead of exploits. Logic bugs stay logic bugs.
@@ -112,12 +107,12 @@ Setup: real hardware (4 cores, 2.8 GHz, 16 GB, hyperthreading off). Apps: **web 
 - Biscuit always slower: roughly **10–15%**. Not apples-to-apples, but **same ballpark** (not 2–10× off).
 
 **Where the cycles go:**
-| Category | Share |
-|---|---|
-| GC | ~3% (with the GC actually running) |
+| Category                                                    | Share                                     |
+| ----------------------------------------------------------- | ----------------------------------------- |
+| GC                                                          | ~3% (with the GC actually running)        |
 | Function **prologues** (check if goroutine stack must grow) | highest — Go devs think it can be lowered |
-| Write barriers (GC tracking pointers) | very little |
-| Safety checks (bounds, nil) | ~2–3% |
+| Write barriers (GC tracking pointers)                       | very little                               |
+| Safety checks (bounds, nil)                                 | ~2–3%                                     |
 
 **GC cost depends on live data**: GC traces all **live** objects.
 - 640 MB live data (2M vnodes). Free memory only **0.5×** live → **~34%** GC overhead. Free memory **2×** live → **~9%**.

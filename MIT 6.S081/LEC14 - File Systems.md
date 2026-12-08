@@ -1,11 +1,7 @@
-# LEC14 - File Systems
+# File Systems
 
-## Big Picture
 - File systems give **user-friendly hierarchical names**, **sharing**, and **persistence** (files survive reboot — unlike processes).
 - Interesting parts: **crash safety** (next lecture), **on-disk layout** (data structures on disk), **performance** (storage is slow → caching, concurrency).
-- This lecture: what the API implies, xv6's layers, disk layout, inodes, directories, and the **buffer cache**.
-
----
 
 ## 1. What the API Implies
 ```c
@@ -30,41 +26,29 @@ write(fd, "def", 3);    // still works!
 - `link`/`unlink` operate on inodes.
 
 ## 3. Layers
-```
-file descriptors
-path names
-directories
-inodes (read/write bytes)
-inode cache  (synchronization; several inodes packed in one block)
-logging      (crash safety — next lecture)
-buffer cache (block cache: avoid going to disk)   ← memory
-disk                                              ← persistence
-```
+![MIT6S081_LEC14_layers|500](HW/Picture/MIT6S081_LEC14_layers.png)
 Every FS is organized a bit differently, but most have these components.
 
 ## 4. Storage Devices
-| Device | Access time per block |
-|---|---|
-| **SSD** | ~100 µs – 1 ms |
-| **Magnetic disk** | ~10 ms |
+| Device            | Access time per block |
+| ----------------- | --------------------- |
+| **SSD**           | ~100 µs – 1 ms        |
+| **Magnetic disk** | ~10 ms                |
 - **Sector**: smallest unit the disk reads/writes (historically 512 B). **Block**: unit chosen by the FS — xv6: **1024 B = 2 sectors**. (Terms used loosely.)
 - Connected via a bus (PCIe). Interface ≈ **read/write block number N**. Very different internally, but look similar to the driver.
 - Driver works like the console driver: issue command → device **interrupts** when done (top/bottom halves).
 - FS view: the disk is a **big array of blocks**; the FS lays out data structures so it can reconstruct everything after reboot.
 
 ## 5. xv6 Disk Layout
-```
-block: 0      1       2 ... 31   32 ... 44   45       46 ...
-      [boot][super][   log    ][  inodes  ][bitmap][  data blocks  ]
-```
-| Region | Contents |
-|---|---|
-| Boot block | Code to start booting the OS (QEMU's `-kernel` flag skips this) |
+![MIT6S081_LEC14_disk_layout|750](HW/Picture/MIT6S081_LEC14_disk_layout.png)
+| Region         | Contents                                                          |
+| -------------- | ----------------------------------------------------------------- |
+| Boot block     | Code to start booting the OS (QEMU's `-kernel` flag skips this)   |
 | **Superblock** | Describes the FS: number of blocks, where log/inodes/bitmap start |
-| **Log** | 30 blocks (next lecture) |
-| **Inodes** | **64 bytes each**, 16 per block |
-| **Bitmap** | 1 bit per data block: free or used |
-| **Data** | File and directory contents |
+| **Log**        | 30 blocks (next lecture)                                          |
+| **Inodes**     | **64 bytes each**, 16 per block                                   |
+| **Bitmap**     | 1 bit per data block: free or used                                |
+| **Data**       | File and directory contents                                       |
 - Everything except data = **metadata** blocks.
 - `mkfs` output: 46 meta blocks (boot, super, 30 log, 13 inode, 1 bitmap), 954 data blocks → ~1000 blocks total, tiny.
 - Find inode N: block = 32 + (N × 64) / 1024 → inode 0–15 in block 32, inode 17 in block 33.
@@ -79,6 +63,7 @@ struct dinode {
   uint  addrs[12+1];    // 12 direct + 1 indirect block number
 };
 ```
+![MIT6S081_LEC14_inode|700](HW/Picture/MIT6S081_LEC14_inode.png)
 - **12 direct** block numbers → first 12 blocks of the file.
 - **1 indirect** block number → a block holding **256** more block numbers (1024 / 4-byte block numbers).
 - **Max file size = (12 + 256) × 1 KB = 268 KB** — a very short song.
@@ -110,21 +95,21 @@ struct dirent {
 (xv6 modified to print every block write)
 
 **Create `x`:**
-| Write | Why |
-|---|---|
-| 33 | Allocate inode: mark type free → file |
-| 33 | Initialize the inode (nlink = 1, ...) |
-| 46 | Root directory's first data block: add entry `x` → inode number |
-| 32 | Root inode (inode 1): **size** grew by 16 bytes |
-| 33 | Update `x`'s inode again |
+| Write | Why                                                             |
+| ----- | --------------------------------------------------------------- |
+| 33    | Allocate inode: mark type free → file                           |
+| 33    | Initialize the inode (nlink = 1, ...)                           |
+| 46    | Root directory's first data block: add entry `x` → inode number |
+| 32    | Root inode (inode 1): **size** grew by 16 bytes                 |
+| 33    | Update `x`'s inode again                                        |
 
 **Write `"hi"`:**
-| Write | Why |
-|---|---|
-| 45 | **Bitmap**: allocate a free data block |
-| 595 | Data block: `h` (block 595 because mkfs already filled earlier blocks) |
-| 595 | Data block: `i` (echo writes char by char) |
-| 33 | `x`'s inode: size, `addrs[0] = 595` |
+| Write | Why                                                                    |
+| ----- | ---------------------------------------------------------------------- |
+| 45    | **Bitmap**: allocate a free data block                                 |
+| 595   | Data block: `h` (block 595 because mkfs already filled earlier blocks) |
+| 595   | Data block: `i` (echo writes char by char)                             |
+| 33    | `x`'s inode: size, `addrs[0] = 595`                                    |
 
 **Write `"\n"`:** 595, then 33 again.
 
@@ -148,6 +133,8 @@ struct buf *bget(uint dev, uint blockno) {
   ...
 }
 ```
+![MIT6S081_LEC14_bcache|750](HW/Picture/MIT6S081_LEC14_bcache.png)
+
 **Two levels of locking:**
 - **`bcache.lock`** (spinlock): protects the cache's own data structures (which blocks are cached, refcounts).
 - **Per-buffer sleep lock**: protects the **contents** of one buffer — only one process reads/writes it at a time.

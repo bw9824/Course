@@ -1,11 +1,7 @@
-# LEC16 - File System Performance and Fast Crash Recovery
+# File System Performance and Fast Crash Recovery (ext3)
 
-## Big Picture
 - Case study: **ext3** = Linux's ext2 file system + a **journal** (journal = log).
-- Logging is a near-"magic" way to add crash recovery to almost any storage system (databases, file systems, distributed systems).
 - ext3 fixes xv6's logging performance with **asynchronous syscalls**, **batching**, and **concurrency** — at the cost of more complexity and changed crash semantics.
-
----
 
 ## 1. Review: xv6 Logging
 - Writes go to the **buffer cache**; at `end_op`: copy modified blocks to the log → write **header block** (= **commit point**) → install to home locations → erase header.
@@ -23,10 +19,8 @@
 - Information about **multiple transactions** in different stages; each transaction has a **sequence number**, the set of **block numbers** it modified, and **handles** for its in-progress syscalls.
 
 **On disk log (circular):**
-```
-[log superblock: offset + seq# of oldest valid transaction]
-[descriptor block | data blocks ... | commit block] [descriptor | data ... | commit] ...
-```
+
+![MIT6S081_LEC16_ext3_log|750](HW/Picture/MIT6S081_LEC16_ext3_log.png)
 - **Descriptor block**: magic number, sequence number, home block numbers (like xv6's header).
 - **Commit block**: separate block marking the transaction complete.
 - Descriptor/commit blocks start with a **magic number** to distinguish them from data blocks.
@@ -35,27 +29,28 @@
 ## 3. Performance Idea 1: Asynchronous System Calls
 - Syscalls just modify **cached** blocks and **return** — never wait for disk writes (may wait for reads).
 - Benefits:
-  - Syscalls return quickly
-  - **I/O concurrency**: app computes while the disk writes
-  - Makes large **batching** easier
+	- Syscalls return quickly
+	- **I/O concurrency**: app computes while the disk writes
+	- Makes large **batching** easier
 - **Cost**: syscall returning ≠ data on disk. Program creates file, writes, closes, prints "done", you pull the plug → data may be **gone**. In xv6, a returned `write` was durable; in ext3, unknown.
 - Careful apps (databases, text editors — want old file or new file, never garbage) use **`fsync(fd)`**: "**flush** my writes to disk; don't return until they're durable". Most programs (e.g. compilers) don't bother.
 
 ## 4. Performance Idea 2: Batching
 - One open transaction collects **all syscalls for ~5 seconds**, then commits as one big transaction (possibly hundreds of blocks).
 - Wins:
-  - **Amortize fixed costs** (descriptor + commit blocks, seek/rotate to the log) over many syscalls
-  - **Write absorption**: many syscalls modify the **same blocks** (many 64-byte inodes per block; consecutive bitmap bits in one block) → modify in cache repeatedly, write once
-  - **Disk scheduling**: writing many blocks **sequentially** (to the log) is much faster than one at a time; even home-location writes, handed over in a big batch, can be **sorted** (by track on a mechanical disk; smaller wins on SSDs)
+	- **Amortize fixed costs** (descriptor + commit blocks, seek/rotate to the log) over many syscalls
+	- **Write absorption**: many syscalls modify the **same blocks** (many 64-byte inodes per block; consecutive bitmap bits in one block) → modify in cache repeatedly, write once
+	- **Disk scheduling**: writing many blocks **sequentially** (to the log) is much faster than one at a time; even home-location writes, handed over in a big batch, can be **sorted** (by track on a mechanical disk; smaller wins on SSDs)
 - (xv6 has a little batching: concurrent syscalls in one group commit.)
 
 ## 5. Performance Idea 3: Concurrency
 1. **Many syscalls in parallel** contribute to the current open transaction (important on multicore — no waiting for a committing transaction).
 2. **Several transactions in different stages** at once:
-   - one **open** (accepting syscalls)
-   - some **committing** (writing to the log)
-   - some **writing to home locations**
-   - oldest being **freed**
+	- one **open** (accepting syscalls)
+	- some **committing** (writing to the log)
+	- some **writing to home locations**
+	- oldest being **freed**
+![MIT6S081_LEC16_ext3_pipeline|700](HW/Picture/MIT6S081_LEC16_ext3_pipeline.png)
 - New syscalls don't wait for older transactions to commit or install (xv6 must).
 - Problem: a newer transaction modifies a cached block while an older one is writing it to the log. → When closing a transaction, ext3 **(notionally) copies** its blocks; the commit writes **that snapshot**; newer transactions modify the real cached block. Done efficiently with **copy-on-write**.
 - Result: multicore parallelism + overlap of CPU and disk I/O.
@@ -108,10 +103,10 @@ T2:      unlink("y") frees inode 17 ........ (not finished, crash!)
 - One of about a dozen similar subtle ordering cases ext3 must get right because of concurrency.
 
 ## 10. File Data: Journaling Modes
-| Mode | What's logged | Trade-off |
-|---|---|---|
-| **Journaled data** | Metadata **and** file content | Simple, but data written twice → slower |
-| **Ordered data** (most popular) | **Metadata only**; file content written directly to home location | Fast, but needs ordering |
+| Mode                            | What's logged                                                     | Trade-off                               |
+| ------------------------------- | ----------------------------------------------------------------- | --------------------------------------- |
+| **Journaled data**              | Metadata **and** file content                                     | Simple, but data written twice → slower |
+| **Ordered data** (most popular) | **Metadata only**; file content written directly to home location | Fast, but needs ordering                |
 
 - **Ordered mode danger**: allocate a new block for a file; inode update committed to log; crash before data written → after recovery the file contains **another user's old deleted data**.
 - **Fix**: write the **new file content first**, and only after it's on disk **commit** the transaction that updates the inode.

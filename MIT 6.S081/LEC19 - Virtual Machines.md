@@ -1,21 +1,10 @@
-# LEC19 - Virtual Machines
+# Virtual Machines
 
-## Big Picture
 - **Virtual machine** = simulation of a computer accurate enough to **run an operating system**.
-- Three parts:
-  1. **Trap-and-emulate** — how to build a VMM in software (on RISC-V)
-  2. **Hardware support** — Intel **VT-x** (+ EPT)
-  3. Paper: **Dune** — uses VT-x for ordinary processes, not VMs
-
----
+- Three parts: (1) **trap-and-emulate** — a software VMM on RISC-V; (2) **hardware support** — Intel **VT-x** + EPT; (3) paper: **Dune** — VT-x for ordinary processes.
 
 ## 1. Setup and Terms
-```
-guest:  [ Linux guest kernel | vi  cc ]   [ Windows guest | ... ]
-          guest supervisor     guest user
-host:   VMM (virtual machine monitor)  — runs in real supervisor mode
-        hardware
-```
+![MIT6S081_LEC19_trap_emulate|700](HW/Picture/MIT6S081_LEC19_trap_emulate.png)
 - **VMM** takes the place of the OS kernel; simulates computers for **guest** OSes.
 - **Guest supervisor mode / guest user mode** = the VMM's emulation of those modes.
 - Classic goal: boot **unmodified** Linux/Windows; the guest can't tell it's virtualized.
@@ -62,8 +51,9 @@ host:   VMM (virtual machine monitor)  — runs in real supervisor mode
 ## 6. Trap-and-Emulate: Page Tables
 - Guest writes `satp` → trap. VMM must **not** let it use its page table directly (could map any physical memory).
 - Two mappings:
-  - **Guest page table**: guest virtual → **guest physical** (guest thinks it has e.g. 32 GB starting at 0)
-  - **VMM map**: guest physical → **host physical** (real pages allocated to this guest, not contiguous)
+	- **Guest page table**: guest virtual → **guest physical** (guest thinks it has e.g. 32 GB starting at 0)
+	- **VMM map**: guest physical → **host physical** (real pages allocated to this guest, not contiguous)
+![MIT6S081_LEC19_shadow_ept|700](HW/Picture/MIT6S081_LEC19_shadow_ept.png)
 - VMM builds a **shadow page table**: guest virtual → host physical (combine both), puts **that** in the real `satp`.
 - Guest can only ever reach host pages the VMM allocated to it → **isolation**.
 - Guest modifying PTEs directly: RISC-V only promises the MMU sees PTE changes after **`sfence.vma`** — privileged → traps → VMM rescans the guest page table, updates the shadow table, does a real `sfence.vma`.
@@ -71,11 +61,11 @@ host:   VMM (virtual machine monitor)  — runs in real supervisor mode
 - VMM keeps shadow tables for non-running guests and updates incrementally; maintaining shadow page tables is a lot of work.
 
 ## 7. Trap-and-Emulate: Devices
-| Strategy | How | Notes |
-|---|---|---|
-| **Emulation** | Pretend to be a real, common device. Leave its memory-mapped registers **unmapped** → every access traps → VMM simulates the device | Works for unmodified OSes; **slow** (trap per register access). QEMU's UART for xv6 |
-| **Virtual (paravirtual) device** | Interface designed for VMs: command **queues in memory**, few/no MMIO register accesses | Fast; guest needs a driver for it. xv6's **`virtio_disk.c`** — QEMU applies commands to `fs.img`. A standard across VMMs |
-| **Pass-through** | Real hardware supports multiple guests (modern **NICs** act as several independent NICs) | Highest performance; guest drivers usually know |
+| Strategy                         | How                                                                                                                                 | Notes                                                                                                                    |
+| -------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| **Emulation**                    | Pretend to be a real, common device. Leave its memory-mapped registers **unmapped** → every access traps → VMM simulates the device | Works for unmodified OSes; **slow** (trap per register access). QEMU's UART for xv6                                      |
+| **Virtual (paravirtual) device** | Interface designed for VMs: command **queues in memory**, few/no MMIO register accesses                                             | Fast; guest needs a driver for it. xv6's **`virtio_disk.c`** — QEMU applies commands to `fs.img`. A standard across VMMs |
+| **Pass-through**                 | Real hardware supports multiple guests (modern **NICs** act as several independent NICs)                                            | Highest performance; guest drivers usually know                                                                          |
 - Most of the difficulty of building a VMM today is in **device emulation/drivers** good enough for real guest OSes.
 
 ## 8. Hardware Support: Intel VT-x
@@ -99,9 +89,9 @@ Motivation: VMs are pervasive; trap-and-emulate has **many expensive traps**; **
 ## 9. Dune
 - Use VT-x hardware for **ordinary Linux processes**, not VMs. **Dune** = loadable kernel module in Linux.
 - A process can switch into **Dune mode**: still a process (Linux syscalls etc.), but isolated by the VT-x machinery instead of only a page table. Runs in **non-root supervisor mode**:
-  - Has its **own `cr3` → its own page table** (required)
-  - Has its own **supervisor/user mode** split
-  - Can't escape: Dune's **EPT** only maps the process's own memory. No extra powers over other processes or the kernel — just more flexible control of its own memory.
+	- Has its **own `cr3` → its own page table** (required)
+	- Has its own **supervisor/user mode** split
+	- Can't escape: Dune's **EPT** only maps the process's own memory. No extra powers over other processes or the kernel — just more flexible control of its own memory.
 - (Dune address space limited by physical address width, which is smaller than virtual — e.g. 36 vs 48 bits.)
 
 ### Use 1: Sandboxing untrusted plugins

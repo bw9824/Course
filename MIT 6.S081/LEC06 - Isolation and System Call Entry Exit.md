@@ -1,25 +1,23 @@
-# LEC06 - Isolation and System Call Entry/Exit
+# Isolation and System Call Entry/Exit
 
-## Big Picture
+## 0. Traps
 - A **trap** = transition from user code into the kernel. Happens on:
-  - **system calls**
-  - **faults** (page fault, divide by zero)
-  - **device interrupts**
+	- **system calls** (`ecall`)
+	- **faults** (page fault, divide by zero, illegal instruction)
+	- **device interrupts**
 - Details matter for **isolation/security** and **performance** (some programs trap a lot).
 - Lecture = gdb trace of the shell's very first `write("$ ")` going into the kernel and back.
 
----
-
 ## 1. Hardware State at a Trap
-| State | Notes |
-|---|---|
+| State             | Notes                                            |
+| ----------------- | ------------------------------------------------ |
 | 32 user registers | Incl. `sp` (stack pointer is a general register) |
-| PC | |
-| Mode | user / supervisor |
-| `satp` | Page table pointer |
-| `stvec` | Address of the kernel's trap handler |
-| `sepc` | Saved PC during a trap |
-| `sscratch` | Scratch register (very important here) |
+| PC                | Program counter                                  |
+| Mode              | user / supervisor                                |
+| `satp`            | Page table pointer                               |
+| `stvec`           | Address of the kernel's trap handler             |
+| `sepc`            | Saved PC during a trap                           |
+| `sscratch`        | Scratch register (very important here)           |
 
 ## 2. What Must Happen to Run Kernel C Code
 1. **Save all 32 user registers** (so the user program can resume transparently — especially for unexpected interrupts)
@@ -44,16 +42,16 @@ Supervisor mode **cannot** read/write arbitrary physical addresses — it still 
 > 💡 Kernel code in `vm.c` can use physical addresses only because the kernel page table **identity-maps** them. Before the trap code switches to the kernel page table, those mappings don't exist.
 
 ## 4. Path Overview
-```
-sh: write()  → ecall
- → uservec        (trampoline.S, asm)    save regs, switch to kernel
- → usertrap()     (trap.c)               figure out why
- → syscall()      (syscall.c)            dispatch by number
- → sys_write()    ...
- → usertrapret()  (trap.c)               prepare return (C part)
- → userret        (trampoline.S, asm)    restore regs, switch back
- → sret           back to user, after ecall
-```
+![MIT6S081_LEC06_trap_path|750](HW/Picture/MIT6S081_LEC06_trap_path.png)
+
+| Step            | Where          | Job                                                       |
+| --------------- | -------------- | --------------------------------------------------------- |
+| `ecall`         | hardware       | user → supervisor, `sepc` ← PC, PC ← `stvec`              |
+| `uservec`       | `trampoline.S` | save user registers, switch to kernel page table + stack  |
+| `usertrap()`    | `trap.c`       | figure out why (`scause`), dispatch                       |
+| `syscall()`     | `syscall.c`    | look up `a7` in the syscall table                         |
+| `usertrapret()` | `trap.c`       | prepare the next trap, set `sepc`                         |
+| `userret`       | `trampoline.S` | switch back to user page table, restore registers, `sret` |
 
 ## 5. Before ecall
 ```asm
@@ -67,9 +65,12 @@ write:
 - `a0 = 2` (fd), `a1` = buffer pointer (contains `"$ "`), `a2 = 2` (bytes).
 - PC and `sp` are **small addresses** → user address space.
 - QEMU monitor (`Ctrl-a c`, `info mem`) shows the shell's page table — only **6 mappings**:
-  - text, data, **guard page** (no `U` → user can't use), stack
-  - **trapframe** and **trampoline** at the very top — **no `U` flag**
-  - **No kernel mappings** at all.
+
+![MIT6S081_LEC06_user_as|550](HW/Picture/MIT6S081_LEC06_user_as.png)
+
+	- text, data, **guard page** (no `U` → user can't use), stack
+	- **trapframe** and **trampoline** at the very top — **no `U` flag**
+	- **No kernel mappings** at all.
 - `A` = accessed bit, `D` = dirty bit — set by hardware; a smarter OS uses them to choose pages to evict to disk (xv6 doesn't).
 
 ## 6. What ecall Does — Only 3 Things
@@ -197,10 +198,10 @@ sret
 
 ## 13. Takeaways
 - Syscalls look like function calls, but the user/kernel transition is **far more complex**:
-  - **Isolation**: kernel can't trust anything in user space.
-  - **Simple, fast hardware**: RISC-V does the minimum.
+	- **Isolation**: kernel can't trust anything in user space.
+	- **Simple, fast hardware**: RISC-V does the minimum.
 - Real OS/CPU designers care a lot about trap **speed**. Think about:
-  - Could hardware/software be redesigned to make this simpler or faster?
-  - Could a malicious program abuse any of this to break isolation?
+	- Could hardware/software be redesigned to make this simpler or faster?
+	- Could a malicious program abuse any of this to break isolation?
 
 > 💡 Many OSes offer **memory-mapped file access** to avoid read/write syscall overhead — the mmap lab implements a version.

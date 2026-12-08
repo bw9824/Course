@@ -1,25 +1,16 @@
-# LEC21 - Networking
+# Networking
 
-## Big Picture
 - Network structure, packet formats (Ethernet, ARP, IP, UDP) and how a typical kernel **network stack** is organized — background for the **net lab** (e1000 driver).
-- Paper: **receive livelock** (Mogul & Ramakrishnan) — under overload, an interrupt-driven router's output **drops toward zero**; fix by switching to **polling**.
-
----
+- Paper: **receive livelock** (Mogul & Ramakrishnan, 1996) — under overload, an interrupt-driven router's output **drops toward zero**; fix by switching to **polling**.
 
 ## 1. Network Structure
-```
-host ─┐                                  ┌─ host
-host ─┼─ LAN (MIT) ── router ── router ── LAN (Stanford) ─┼─ host
-host ─┘          (Internet backbone)                └─ host
-```
+![MIT6S081_LEC21_topology|650](HW/Picture/MIT6S081_LEC21_topology.png)
 - **LAN** (local area network): hosts that can see each other's packets (cable, Ethernet switch, Wi-Fi). Software hides the differences at a low level. Limited to ~a few hundred hosts (e.g. broadcasts).
 - Larger Internet = many LANs connected by **routers**, a router network with long-distance links. **Routing**: hosts at MIT reach hosts at Stanford hop by hop.
 - **Ethernet** protocols: local communication. **IP**: long-distance routing, layered on top.
 
 ## 2. Ethernet
-```
-| dest MAC (48) | src MAC (48) | type (16) | payload ... |
-```
+- Header: **dest MAC (48) | src MAC (48) | type (16)** | payload
 - Frame = Ethernet's word for packet. Hardware also adds start/end-of-frame signals (special electrical symbols, invisible to software).
 - **48-bit address** per NIC: high 24 bits = **manufacturer**, low 24 = unique number (often sequential). Unique, but **say nothing about location** → only useful on the same LAN.
 - `type`: which higher-level protocol handles the payload (**0x0800 = IP**, **0x0806 = ARP**).
@@ -30,22 +21,18 @@ host ─┘          (Internet backbone)                └─ host
 ## 3. ARP (Address Resolution Protocol)
 - IP uses **32-bit IP addresses**, which have structure: high bits ≈ **network number** (routers use them), low bits = host on its LAN.
 - On the final LAN, need IP → Ethernet address:
-  - Broadcast an **ARP request**: "whoever owns IP X, send me your Ethernet address"
-  - Owner sends an **ARP reply**
+	- Broadcast an **ARP request**: "whoever owns IP X, send me your Ethernet address"
+	- Owner sends an **ARP reply**
 - ARP packet sits in the Ethernet payload (type 0x0806): sender/target IP and Ethernet addresses, request/reply code. Redundant Ethernet addresses because ARP was designed to work on non-Ethernet networks too.
 - In the lab: the host (10.0.2.2) ARPs for xv6's IP (10.0.2.15); xv6 replies.
 
 ## 4. Nested Headers
-```
-| Ethernet | IP | UDP | DNS | ...
-```
+![MIT6S081_LEC21_headers|750](HW/Picture/MIT6S081_LEC21_headers.png)
 - Sending: each layer **prepends** its header (DNS → UDP → IP → Ethernet).
 - Receiving: each layer **validates**, **strips** its header, uses a type/protocol field to pick the next layer.
 
 ## 5. IP
-```
-| ... | len | ... | protocol (8) | checksum (16) | src IP (32) | dst IP (32) |   (20 bytes)
-```
+- 20-byte header: … len … **protocol (8) | checksum (16) | src IP (32) | dst IP (32)**
 - Ethernet header is replaced at each hop; the **IP header stays** from original source to final destination → global significance.
 - **Destination IP**: high bits guide routers (MIT long had network **18.x.x.x**; routers worldwide had a table entry for 18).
 - **Protocol** field: e.g. **17 (0x11) = UDP**, 6 = TCP.
@@ -53,9 +40,7 @@ host ─┘          (Internet backbone)                └─ host
 
 ## 6. UDP (and TCP)
 - IP gets a packet to a **host**; need to pick the **application** → **ports**.
-```
-| src port (16) | dst port (16) | length | checksum | payload |
-```
+- 8-byte header: **src port (16) | dst port (16) | length | checksum** | payload
 - **TCP**: complex — sequence numbers, retransmission, in-order delivery without gaps (used by the web).
 - **UDP**: simple **best effort**, no error correction.
 - **Sockets API**: a process asks to receive packets for a port → gets a **file descriptor**; arriving packets appear on it.
@@ -79,18 +64,15 @@ NIC hardware → network
 - **Packet buffers** used throughout, with **queues** between layers; one buffer allocator (**mbufs** in the lab).
 
 ## 8. Control Flow: Independent Actors + Queues
-```
-NIC ──RX interrupt──► [input queue] ──► IP thread ──► UDP ──► socket queue ──► app
-                                         └─(router: forward)─► [output queue] ──► NIC (TX interrupt)
-```
+![MIT6S081_LEC21_stack|750](HW/Picture/MIT6S081_LEC21_stack.png)
 - **RX interrupt routine**: does the minimum — copy packet off the NIC, **append to a queue**, return. (NIC memory is small; RAM is huge → avoid NIC overflow in bursts.)
 - **IP thread** (or similar): processes queued packets; delivers up to sockets, or — if the host is a **router** — appends to another NIC's **output queue**. (Home Wi-Fi/cable routers usually run **Linux's stack**.)
 - **TX interrupt**: NIC finished sending, ready for more.
 - These are **separately scheduled**; on a uniprocessor interrupts have absolute priority over the thread; apps are yet another independently scheduled entity.
 - **Queues** everywhere:
-  - absorb **temporary bursts**
-  - keep the output NIC **busy** (100% utilization)
-  - let parts be structured **independently** (IP thread doesn't need to know about interrupts or apps)
+	- absorb **temporary bursts**
+	- keep the output NIC **busy** (100% utilization)
+	- let parts be structured **independently** (IP thread doesn't need to know about interrupts or apps)
 - Multiple NICs: routers (cable + Wi-Fi), servers talking to the Internet on one network and a private database network on another.
 
 ## 9. How NICs Deliver Packets
@@ -107,6 +89,8 @@ NIC ──RX interrupt──► [input queue] ──► IP thread ──► UDP 
 
 ## 10. Receive Livelock (the paper)
 **Graph**: router with 2 NICs; x = input packet rate, y = output (forwarded) rate.
+
+![MIT6S081_LEC21_livelock|550](HW/Picture/MIT6S081_LEC21_livelock.png)
 - **Goes up (y = x)**: every packet in is forwarded out.
 - **Stops at ~5000 pkt/s**: some resource is saturated. Likely **CPU**: ≈ **200 µs** per packet. Not the network: 10 Mb/s Ethernet ≈ 10–15K small pkt/s.
 - **Ideal**: stay flat at 5000, dropping the excess.

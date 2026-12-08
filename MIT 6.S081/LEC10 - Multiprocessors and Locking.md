@@ -1,12 +1,7 @@
-# LEC10 - Multiprocessors and Locking
+# Multiprocessors and Locking
 
-## Big Picture
 - Apps use multiple cores for performance → the kernel must handle **parallel system calls** → they touch **shared data structures** (proc table, ticks, buffer cache...).
-- **Locks** are needed for **correctness** (avoid races), but they **serialize** → limit performance. A fact of life.
-- Locks also bring **deadlock**, **modularity** and **performance** problems.
-- Implementation details: **atomic swap**, **interrupts off**, **memory fences**.
-
----
+- **Locks** are needed for **correctness** (avoid races), but they **serialize** → limit performance; they also bring **deadlock** and **modularity** problems.
 
 ## 1. Why Multicore
 - Since the early 2000s **clock frequency plateaued** → single-thread performance plateaued.
@@ -28,11 +23,8 @@ void kfree(void *pa) {
 - `usertests`: a **panic**, and at the end "**lost some free pages**".
 
 What happens (2 CPUs, one shared memory):
-```
-CPU0: r0->next = freelist     CPU1: r1->next = freelist   (both point to old head)
-CPU1: freelist = r1
-CPU0: freelist = r0           → r1 is LOST
-```
+
+![MIT6S081_LEC10_kfree_race|700](HW/Picture/MIT6S081_LEC10_kfree_race.png)
 - With more CPUs, others could even briefly see an intermediate list → weirder outcomes.
 
 ## 3. The Lock Abstraction
@@ -65,15 +57,13 @@ Correct: **lock d1 and d2 first**, then erase + add, then release both. An opera
 1. Locks help **avoid lost updates** (like the lost `kfree`)
 2. Locks make **multi-step operations atomic** (critical section)
 3. Locks **help maintain invariants** of a data structure: invariant holds when no one holds the lock; may be temporarily broken inside the critical section; restored before `release`.
-   - Free list invariant: all free pages on one linked list, head points to first. Temporarily violated mid-`kfree`.
+	- Free list invariant: all free pages on one linked list, head points to first. Temporarily violated mid-`kfree`.
 
 ## 6. Problem 1: Deadlock
 - Trivial: `acquire(l)` twice by the same holder → waits forever (xv6 **panics** on this).
 - **Deadly embrace**:
-```
-CPU1: rename(d1/x, d2/y)    acquire(d1) ... acquire(d2)  ← waits
-CPU2: rename(d2/a, d1/b)    acquire(d2) ... acquire(d1)  ← waits
-```
+
+![MIT6S081_LEC10_deadlock|500](HW/Picture/MIT6S081_LEC10_deadlock.png)
 - **Fix: global lock order** — all operations acquire locks in the same order (e.g. lower directory number first).
 - Order only needs to be global within a set of locks that are ever held together; independent lock sets have independent orders.
 
@@ -89,9 +79,9 @@ CPU2: rename(d2/a, d1/b)    acquire(d2) ... acquire(d1)  ← waits
 ## 9. Case Study: UART Lock
 - UART has **one lock** (coarse) protecting the **transmit buffer + read/write indices**.
 - Roles of that lock:
-  - Two processes in `uartputc` don't write the **same slot**
-  - Protects the invariant: between r and w = chars to send; the rest = free slots; chars in flight aren't overwritten
-  - Ensures **one writer** to the hardware register **THR** (`uartstart` is called with the lock held)
+	- Two processes in `uartputc` don't write the **same slot**
+	- Protects the invariant: between r and w = chars to send; the rest = free slots; chars in flight aren't overwritten
+	- Ensures **one writer** to the hardware register **THR** (`uartstart` is called with the lock held)
 - The **interrupt handler** (`uartintr`) also acquires the lock → the bottom half may run **concurrently on another CPU** with the top half.
 
 ## 10. Implementing a Lock
@@ -118,9 +108,9 @@ lock addr
 unlock addr
 ```
 - Most processors have such an instruction. The ISA only specifies behavior; implementation depends on the memory system:
-  - single memory controller → it serializes
-  - shared bus → **bus arbiter** does both ops atomically
-  - caches → **cache coherence protocol** keeps the line in one cache across both ops
+	- single memory controller → it serializes
+	- shared bus → **bus arbiter** does both ops atomically
+	- caches → **cache coherence protocol** keeps the line in one cache across both ops
 - RISC-V also has atomic AND, OR, MAX, MIN, ...
 
 ### xv6 spinlock
@@ -154,8 +144,8 @@ void release(struct spinlock *lk) {
 ### Why `acquire` turns interrupts off
 - `uartputc` holds the UART lock → UART finishes a char → **interrupt on the same CPU** → `uartintr` tries to acquire the same lock → **deadlock** (xv6: panic).
 - Spinlocks must handle two kinds of concurrency:
-  - between **different CPUs** → the atomic swap
-  - between code and an **interrupt on the same CPU** → interrupts off
+	- between **different CPUs** → the atomic swap
+	- between code and an **interrupt on the same CPU** → interrupts off
 - Interrupts re-enabled only at the end of `release`.
 
 ### Memory ordering → fences
@@ -171,7 +161,7 @@ locked = 0
 ## 11. Takeaways
 - Locks are needed for correctness but **limit performance** and **complicate programming**.
 - Avoid when possible:
-  - **Don't share** data if you don't have to
-  - Start **coarse-grained**, move to fine-grained only when **measurements** show contention
-  - Use a **race detector** to find missing/misplaced locks
+	- **Don't share** data if you don't have to
+	- Start **coarse-grained**, move to fine-grained only when **measurements** show contention
+	- Use a **race detector** to find missing/misplaced locks
 - Single CPU with multiple threads: still need atomic critical sections → old uniprocessor kernels just turned **interrupts off/on** instead of real locks.

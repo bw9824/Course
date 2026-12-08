@@ -1,37 +1,29 @@
-# LEC09 - Interrupts
+# Interrupts
 
-## Big Picture
+## 0. What Is Different About Interrupts
 - **Interrupt** = hardware wants attention (packet arrived, key pressed). Software saves its work, handles it, resumes.
 - Uses the **same trap mechanism** as syscalls and page faults, but differs in 3 ways:
-  1. **Asynchronous** — the handler may have nothing to do with the currently running process
-  2. **Concurrency** — device and CPU run truly in parallel
-  3. **Programming devices** — each device has its own (often unclear) manual
+	1. **Asynchronous** — the handler may have nothing to do with the currently running process
+	2. **Concurrency** — device and CPU run truly in parallel
+	3. **Programming devices** — each device has its own (often unclear) manual
 - Case study: how `$ ` gets printed and how typing `ls` gets read.
 
----
-
-## 0. Aside: Memory on a Real Machine (`top` on Athena)
+### Aside: Memory on a Real Machine (`top` on Athena)
 - Almost all memory is **in use** — a large part by the **buffer cache**. An OS doesn't leave memory idle → allocating memory usually means **evicting** something (not cheap).
 - **Resident memory** (actually in physical memory) is much smaller than the **virtual address space** → demand paging, shared libraries at work.
 - 100+ users, ~950 processes, up 249 days.
 
 ## 1. Hardware: Where Interrupts Come From
-```
-devices (UART, Ethernet, disk...) ──53 lines──► PLIC ──► cores
-```
+![MIT6S081_LEC09_plic|600](HW/Picture/MIT6S081_LEC09_plic.png)
 - External devices on the board have interrupt lines into the CPU.
 - **PLIC** (Platform-Level Interrupt Controller) routes interrupts to cores:
-  - Programmable by the kernel: which core(s), **priorities**
-  - If no core can take it (interrupts disabled), PLIC **holds** it
-  - A core **claims** an interrupt (so no other core gets it), handles it, then tells PLIC it's **complete**
+	- Programmable by the kernel: which core(s), **priorities**
+	- If no core can take it (interrupts disabled), PLIC **holds** it
+	- A core **claims** an interrupt (so no other core gets it), handles it, then tells PLIC it's **complete**
 - PLIC is hardware circuitry, no code.
 
 ## 2. Software: Device Drivers
-```
-   top half    ← read()/write() from processes / rest of kernel
-      ↕  queue/buffer
-   bottom half ← interrupt handler
-```
+![MIT6S081_LEC09_driver|700](HW/Picture/MIT6S081_LEC09_driver.png)
 - **Driver** = code that manages a device; in xv6 all drivers are in the kernel (e.g. `uart.c`).
 - **Bottom half** = interrupt handler; runs **in no particular process's context** → can't use `copyin`/`copyout` (current page table may belong to another process).
 - **Top half** = called by processes (`read`/`write`); interacts with user processes.
@@ -43,24 +35,24 @@ devices (UART, Ethernet, disk...) ──53 lines──► PLIC ──► cores
 - Normal **load/store** to those addresses read/write the device's **control registers** — with **side effects** (e.g. a store sends a byte).
 
 **UART 16550** (what QEMU emulates for keyboard + console):
-| Register | Meaning |
-|---|---|
-| 0 | Load: **RHR** (receive holding — the received byte); Store: **THR** (transmit holding — byte to send) |
-| 1 | **IER** — interrupt enable (receive-ready, transmit-holding-empty) |
-| ... | LSR (line status), baud rate, ... |
+| Register | Meaning                                                                                               |
+| -------- | ----------------------------------------------------------------------------------------------------- |
+| 0        | Load: **RHR** (receive holding — the received byte); Store: **THR** (transmit holding — byte to send) |
+| 1        | **IER** — interrupt enable (receive-ready, transmit-holding-empty)                                    |
+| ...      | LSR (line status), baud rate, ...                                                                     |
 
 - UART serializes a byte onto a **transmit line** bit by bit; the other side reassembles it.
 - After sending a byte, it raises an **interrupt** ("give me the next one"). It has a ~16-byte FIFO, but the protocol still applies.
 - In QEMU: transmit line → console (display); keyboard → receive line.
 
 ## 4. RISC-V Interrupt Registers
-| Register | Role |
-|---|---|
-| **SIE** (supervisor interrupt enable) | Separate bits: external (E), software (S), timer (T) |
-| **SSTATUS.SIE** | **One bit to enable/disable all interrupts** on this core |
-| **SIP** | Which interrupts are pending |
-| **SCAUSE** | Why we trapped |
-| **STVEC** | Where to jump on trap/interrupt |
+| Register                              | Role                                                      |
+| ------------------------------------- | --------------------------------------------------------- |
+| **SIE** (supervisor interrupt enable) | Separate bits: external (E), software (S), timer (T)      |
+| **SSTATUS.SIE**                       | **One bit to enable/disable all interrupts** on this core |
+| **SIP**                               | Which interrupts are pending                              |
+| **SCAUSE**                            | Why we trapped                                            |
+| **STVEC**                             | Where to jump on trap/interrupt                           |
 Each core has its own copy.
 
 ## 5. Setup in xv6
@@ -74,14 +66,10 @@ Each core has its own copy.
 - `init`: `mknod("console")` → `open` gives **fd 0**, `dup` → fd 1, 2. Then fork + exec `sh`.
 - To the shell, the console is **just a file** (Unix: device = file).
 - `fprintf(2, "$ ")` → one **`write` syscall per character**.
-```
-sys_write → filewrite()          (file type == device → device's write)
- → consolewrite()                copyin the one char from user
- → uartputc(c)
- → uartstart()
-```
+![MIT6S081_LEC09_console_paths|750](HW/Picture/MIT6S081_LEC09_console_paths.png)
+- `filewrite()` sees the file type is **device** → calls that device's write (`devsw[CONSOLE].write` = `consolewrite`).
 **`uartputc`**: transmit buffer of **32 chars**, circular, with **write index** (producer) and **read index** (consumer):
-- Empty: `w == r`. Full: `w + 1 == r` (mod 32) → **sleep** (shell put aside, other processes run).
+- Empty: `w == r`. Full: `(w + 1) % 32 == r` → **sleep** (shell put aside, other processes run). (Newer xv6 uses ever-growing 64-bit indices: full when `w == r + 32`.)
 - Otherwise put char at `w`, advance `w`, call `uartstart`.
 
 **`uartstart`**: "kick" the device:
@@ -113,25 +101,19 @@ usertrap() → devintr()
 ## 9. Interrupts and Concurrency
 1. **Device and CPU run in parallel** → **producer/consumer** parallelism via the buffer.
 2. **An interrupt can stop the current program** between any two instructions:
-   - User code: fine — state is saved and restored.
-   - **Kernel code** can be interrupted too → sometimes the kernel must **disable interrupts** to make a code sequence atomic.
+	- User code: fine — state is saved and restored.
+	- **Kernel code** can be interrupted too → sometimes the kernel must **disable interrupts** to make a code sequence atomic.
 3. **Top and bottom half may run in parallel on different cores** (one core in `uartputc`, another in `uartintr`, both touching the buffer) → protect with **locks** (next lecture).
 
-**Producer/consumer buffer**:
-```
-[ $ ][ ␣ ][   ][   ] ...  (32 slots, circular)
-  ↑r       ↑w
-producer (uartputc) advances w; stops when w+1 == r (full)
-consumer (interrupt → uartstart) advances r; stops when r == w (empty)
-```
+**Producer/consumer buffer**: see the driver figure in §2 — the producer advances `w` and stops when full; the consumer advances `r` and stops when empty.
 
 ## 10. Reading `ls` (input path)
 - Shell calls `read` → `fileread` → **`consoleread`**: input buffer of **128 chars**. Here the **shell is the consumer**, the **keyboard the producer**. Buffer empty → **sleep**.
 - User types `l` → UART receives it → interrupt → PLIC → some core → `devintr` → `uartintr` reads RHR = `'l'` → **`consoleintr('l')`**:
-  - Special keys: `Ctrl-P` (print process list), `Ctrl-H` / `Ctrl-U` (backspace / kill line)
-  - **Echo** the char back to the console (so you see what you type)
-  - Put it in the input buffer
-  - On **newline**: **wakeup** the process sleeping in `consoleread`
+	- Special keys: `Ctrl-P` (print process list), `Ctrl-H` / `Ctrl-U` (backspace / kill line)
+	- **Echo** the char back to the console (so you see what you type)
+	- Put it in the input buffer
+	- On **newline**: **wakeup** the process sleeping in `consoleread`
 - Again: buffer decouples producer and consumer so each runs at its own speed; one blocks only when the buffer is full/empty.
 
 ## 11. Evolution: Interrupts vs Polling
@@ -139,8 +121,8 @@ consumer (interrupt → uartstart) advances r; stops when r == w (empty)
 - Today: interrupts are **slow relative to the CPU** (save/restore registers, entry/exit). Devices do much more work themselves before interrupting.
 - Example: gigabit Ethernet with minimum-size (64 B) packets → ~**1.5 million packets/s** → less than **1 µs** of instructions per packet if one interrupt each. Not enough.
 - **Polling**: CPU repeatedly reads the device's status register.
-  - Wastes CPU cycles when nothing arrives (couldn't run other processes meanwhile)
-  - But for a **very fast device**, avoids interrupt entry/exit cost
+	- Wastes CPU cycles when nothing arrives (couldn't run other processes meanwhile)
+	- But for a **very fast device**, avoids interrupt entry/exit cost
 - Rule: **slow device → interrupts**; **fast device → polling**. Sophisticated drivers (high-performance NICs) **switch dynamically** between the two.
 
 ## 12. Q&A Notes
