@@ -1,6 +1,6 @@
 # Week 7 – Convolution as GEMM: Direct, im2col / im2row, Explicit vs Implicit, Register Tiling, CUDA Events
 
-> **Lecture 7 (Tue Nov 17, 2026).** Convolution layers as GEMM: direct convolution, im2col / im2row, explicit vs implicit GEMM, vector loads and fused epilogues, plus CUDA Event timers and a walk through the project starter kit. Lectures 7–9 map directly onto the project tiers T1–T4 ([[Course/UW EEP 524A Applied High-Performance Gpu Computing/HW/Final Project]]).
+> **Lecture 7 (Tue Nov 17, 2026).** Convolution layers as GEMM: direct convolution, im2col / im2row, explicit vs implicit GEMM, vector loads and fused epilogues, plus CUDA Event timers and a walk through the project starter kit. Lectures 7–9 map directly onto the project tiers T1–T4 ([[Final Project]]).
 >
 > **Logistics**
 > - Teams assigned; **starter kit released 11/16** (Teams channel "Final Project ResNet 18").
@@ -42,6 +42,9 @@ AI = FLOPs / bytes
 - ResNet-50 stage example: 7.4 GFLOP / 51.5 MB ≈ **144 FLOP/B** (compute-bound).
 - With explicit im2col the extra patch-matrix bytes can drop AI by > 10× → memory-bound.
 
+![EEP524_W7_conv_gemm_dims|700](HW/Picture/EEP524_W7_conv_gemm_dims.png)
+*M = B·OH·OW, N = Cout, K = kh·kw·Cin*
+
 ## 2. Direct Convolution
 - CPU reference = **7-loop nest**: outer 4 loops over N, K, P, Q (one output each); inner 3 loops over C, R, S (the reduction).
 - Naive GPU kernel: **outer 4 loops → grid, inner 3 → per-thread loop**.
@@ -64,6 +67,9 @@ AI = FLOPs / bytes
 - Follow the layout the starter kit uses or results will be wrong.
 - Forward prop, **dgrad** and **wgrad** (backprop) are all GEMMs of W, X and ∂L/∂Y; the project only needs **forward**.
 
+![EEP524_W7_im2col_toy|700](HW/Picture/EEP524_W7_im2col_toy.png)
+*im2col on a 4×4 input with a 3×3 filter*
+
 ## 4. Explicit GEMM Kernels
 **E1 / E2 transform kernel** (no FLOPs, only data movement)
 - One thread per patch-matrix element; compute (c, r, s) and (n, p, q) with `/` and `%`, map to input (h, w) with stride/pad/dilation, bounds check → copy one value or 0.
@@ -85,6 +91,9 @@ AI = FLOPs / bytes
   - Fewer memory instructions → same AI, but the kernel moves **up vertically** on the roofline.
 - NVCC hoists loop-invariant index math automatically.
 - Conv variants (pointwise 1×1, depthwise, grouped, patchify, …) are still in heavy use and mostly map to GEMM. BN folding and epilogue fusion covered on extra slides.
+
+![EEP524_W7_explicit_implicit|700](HW/Picture/EEP524_W7_explicit_implicit.png)
+*Explicit writes the patch matrix to DRAM; implicit gathers it inside the GEMM kernel*
 
 ## 6. CUDA Events (accurate kernel timing on the GPU)
 ```cuda

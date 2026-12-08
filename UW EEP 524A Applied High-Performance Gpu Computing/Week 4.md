@@ -33,6 +33,9 @@ SM resources that can limit it: **registers**, **shared memory**, **thread-block
 | Registers / thread (max) | 255 | 255 |
 | Shared memory / SM | 228 KB | 64 KB |
 
+![EEP524_W4_occupancy|700](HW/Picture/EEP524_W4_occupancy.png)
+*Occupancy = the minimum over the per-SM resource limits*
+
 ## 2. Launch Configuration: Rules of Thumb
 - Match grid/block **dimensionality** to the problem (1D data → 1D grid, images → 2D, volumes → 3D).
 - **≥ 128 threads per block** → at least one warp per SMSP.
@@ -149,6 +152,9 @@ active warps = issue rate × cycles per issued instruction
 | `if (threadIdx.x > 10)` | **Yes** | threads 0–10 vs 11–31 in warp 0 split |
 | `if (blockIdx.x > 2)` | No | decision granularity = whole block → all warps uniform |
 | `for (i < counts[tid])` | **Yes** (loop-induced) | lanes finish at different iterations; the longest lane sets the time |
+
+![EEP524_W4_divergence|700](HW/Picture/EEP524_W4_divergence.png)
+*Divergent lanes in one warp run both paths one after the other*
 
 ## 7. MMULT Divergence Analysis (M tiles)
 Setup: 100×100 matrices, TILE_WIDTH = 16 → 8 warps per block, **7 phases** (ceil(100/16)), **7×7 = 49 blocks**.

@@ -70,6 +70,9 @@ GPU → GPC (Graphics Processing Cluster)
 - **Intel Xe** (render/compute slices, Xe cores with vector engines XVE + matrix engines XMX) and **AMD** (shader engines, compute units) have the **same basic structure**.
 - Everyone now adds **matrix/tensor accelerators** for ML (dense matrix math). Plus dedicated AI chips: TPU, Trainium/Inferentia, Gaudi, MTIA, Maia, Tenstorrent…
 
+![EEP524_W1_gpu_hierarchy|700](HW/Picture/EEP524_W1_gpu_hierarchy.png)
+*GPU → GPC/TPC → SM → sub-partition; the warp is the scheduling unit*
+
 ## 7. Parallelism Basics
 **Three goals of parallel computing**
 1. Same problem, **less time**
@@ -130,6 +133,9 @@ __global__ void vecAdd1D(float *a, float *b, float *c) {
 - gid examples (blockDim = 4): block 0 thread 0 → **0**; block 3 thread 3 → 3 + 4×3 = **15**.
 - One kernel, many instances: when launched, each core's **registers** are filled with that instance's `threadIdx`/`blockIdx` → each instance knows "who it is".
 - Safe because every thread **reads and writes only its own element** (no races).
+
+![EEP524_W1_grid_index|700](HW/Picture/EEP524_W1_grid_index.png)
+*gid = threadIdx.x + blockDim.x·blockIdx.x*
 
 ## 11. How the System Works
 ```
@@ -221,6 +227,9 @@ nvcc example.cu -gencode=arch=compute_80,code=[compute_80,sm_86,sm_89]
 ```
 - Inspect: `dumpbin /headers app.exe` (look for the `.nv_fatb` section), `cuobjdump -lelf app.exe`, `cuobjdump -lptx app.exe`.
 - `nvcc` = **offline** compilation; `nvrtc` = runtime (JIT) compilation.
+
+![EEP524_W1_nvcc_flow|700](HW/Picture/EEP524_W1_nvcc_flow.png)
+*nvcc splits a .cu into host and device paths and packs the device code into a fatbin*
 
 ## 16. Homework 0 (practice, not graded)
 - Log into the VDE, build and run a CUDA Runtime project, **query device properties** (`cudaGetDeviceProperties`: name, CC major/minor, SM count, warp size, max threads per block…).

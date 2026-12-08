@@ -30,6 +30,9 @@
 - **Zero-overhead warp scheduling**: warps whose operands are ready are *eligible*; the scheduler picks by priority; all threads of a warp run the same instruction.
 - Warp-level primitives (vote / match / reduce / shuffle / `__sync`) treat the warp as an extra level between block and thread.
 
+![EEP524_W3_warps|700](HW/Picture/EEP524_W3_warps.png)
+*A block is cut into 32-thread warps by linear thread index*
+
 ## 3. Performance Theory
 **Analysis-driven optimization**
 1. Establish a baseline. 2. Set a target. 3. Modify iteratively. 4. Start from a working version and **verify after every change** (bit-identical results are not required). 5. Measure.
@@ -70,6 +73,9 @@ AI = FLOPs / bytes of memory traffic
 - **Roofline** (Williams 2009): performance (FLOP/s) vs AI. Low AI → under the sloped bandwidth roof (memory-bound); high AI → under the flat compute roof.
 - Theoretical rooflines are optimistic → always use **measured** data.
 - Design considerations: total work, total communication (not free, not uniform), **locality**, and the **critical path / span** (includes the serial part).
+
+![EEP524_W3_roofline|700](HW/Picture/EEP524_W3_roofline.png)
+*T4 FP32 roofline: ridge ≈ 25 FLOP/B*
 
 ## 5. MMULT: Naive Kernel (v0, all global memory)
 - C = A·B with A: M×P, B: P×N → **2MNP FLOPs** (≈ 2N³ for square).
@@ -135,6 +141,9 @@ P[Row*Width + Col] = Pvalue;
   - 1st barrier = **read-after-write**, 2nd = **write-after-read**.
 - AI improves to **TILE_WIDTH × 2 / 8 = TILE_WIDTH / 4**: 16 → 4, 32 → 8, 128 → 32 (limited by shared memory per SM).
 - H100 ridge ≈ 66.9 TFLOP/s / 3.35 TB/s ≈ 20 FLOP/B.
+
+![EEP524_W3_tiled_mmult|700](HW/Picture/EEP524_W3_tiled_mmult.png)
+*Each phase loads one M tile and one N tile*
 
 ## 8. Host Timing (HW2)
 - `#include "profileapi.h"`: `QueryPerformanceCounter()` (< 1 µs time stamp) and `QueryPerformanceFrequency()` → elapsed = Δcount / frequency.

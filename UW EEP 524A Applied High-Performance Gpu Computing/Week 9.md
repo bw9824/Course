@@ -1,6 +1,6 @@
 # Week 9 – Tensor Cores on the Turing T4: mma.sync, Fragments, ldmatrix
 
-> **Lecture 9 (Tue Dec 1, 2026).** The last new technical topic usable in the project. Tensor cores compute a whole small matrix product per **warp instruction**. The lecture builds up from one `mma.sync` issued by one warp, through the per-lane **fragment layout**, to a progression of five GEMM kernels (v1 hand-loaded → v5 production-style 128 × 128 tiles), and ends with what it takes to use them in the ResNet-18 engine (tier T4, FP16 category; [[Course/UW EEP 524A Applied High-Performance Gpu Computing/HW/Final Project]]). Lecture 10 (FlashAttention, Mamba selective scan) is not needed for the project.
+> **Lecture 9 (Tue Dec 1, 2026).** The last new technical topic usable in the project. Tensor cores compute a whole small matrix product per **warp instruction**. The lecture builds up from one `mma.sync` issued by one warp, through the per-lane **fragment layout**, to a progression of five GEMM kernels (v1 hand-loaded → v5 production-style 128 × 128 tiles), and ends with what it takes to use them in the ResNet-18 engine (tier T4, FP16 category; [[Final Project]]). Lecture 10 (FlashAttention, Mamba selective scan) is not needed for the project.
 >
 > **Logistics**
 > - Leaderboard updated: T0, T1 and T2 entries now posted. Presentation time slots finalized (on the course website under Files).
@@ -114,6 +114,12 @@ Split the lane: **g = lane >> 2** (group 0–7), **t = lane & 3** (position 0–
 
 **Debug trick (tags)**: fill A[r][c] = 1024 + 16r + c, Bt with 1536 + 16k + n. FP16 values in [1024, 2048) have a fixed exponent, so the hex digits read as coordinates (A → `0x64rc`, B → `0x66kn`). Lane 5: a[0] = `0x64136412` = A[1][3] high, A[1][2] low. Check in Nsight VSE: Lanes window → Locals (hex display) → Disassembly (`HMMA.1688.F32 R4, R8, R10, R4`).
 
+![EEP524_W9_lane_grid|700](HW/Picture/EEP524_W9_lane_grid.png)
+*g = lane >> 2, t = lane & 3*
+
+![EEP524_W9_fragments|700](HW/Picture/EEP524_W9_fragments.png)
+*Which lane holds each element of the m16n8k8 fragments*
+
 ## 7. Single-Warp Kernel
 ```cuda
 __global__ void mma_single_warp(const half* A, const half* Bt, float* D) {
@@ -172,6 +178,9 @@ __shared__ __align__(16) half sA[BM][LDS], sB[BN][LDS];
 
 **v4**: in v3 the warp that computes is the warp that loads and it uses the loaded value immediately → stall, then compute with nothing in flight (tensor cores busy maybe ~30% of a step). Turing fix: issue the next tile's global loads, compute, then store them (**register double-buffering**, ~8 extra registers per thread). Ampere adds `cp.async` (not available on sm_75).
 
+![EEP524_W9_padding_rows|700](HW/Picture/EEP524_W9_padding_rows.png)
+*The 8 rows of an ldmatrix phase must hit 8 different 16 B bank groups*
+
 ## 10. v5: `gemm_turing` on the T4
 | Parameter | Value |
 |---|---|
@@ -195,6 +204,9 @@ __shared__ __align__(16) half sA[BM][LDS], sB[BN][LDS];
 - Diagnosis: not latency-bound (prefetch hides DRAM), not bandwidth-bound; bound on the **shared-memory instruction queue** (3 ldmatrix.x4 + 4 conflicted STS.128 per 16 MMAs).
 - Padding fixed the `ldmatrix` reads (0 load conflicts) but **not the 16-byte stores**: 8.65 M store conflicts (2-way: lanes 0 and 7 of a quarter-warp collide on 80 B rows). **Check every access pattern that touches the layout.**
 - Next steps: swizzle instead of padding; a second shared-memory stage (fewer barriers); bigger warp tiles (fewer `ldmatrix` per MMA). Revised kernel `gemm_turing2`: 2 stages × 16 KB = 32 KB SMEM, 214 registers (0 spills), 2 blocks/SM.
+
+![EEP524_W9_tc_hierarchy|700](HW/Picture/EEP524_W9_tc_hierarchy.png)
+*block tile → warp tile → mma tile*
 
 ## 11. Using Tensor Cores in the ResNet-18 Engine
 **Shape classes (B = 64, fp16 operands and output, 128×128×32 tiles)**

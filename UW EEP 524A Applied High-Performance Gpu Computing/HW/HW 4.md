@@ -125,3 +125,6 @@ __global__ void mmultCornerTurn(const float* Mt, const float* N, float* P, int W
 **Analysis:** both v1 and v1b use ~4 sectors per request, because v1 already reads **row-major** M coalesced; corner turning only pays off when M is actually stored column-major. v1b is 18–25% slower and issues **60% more shared-load instructions** (0 bank conflicts): `ds_M[ty][i]` in v1 is contiguous → 4 floats per 128-bit load (1.25·TW loads per phase), while `ds_M[i][ty]` in v1b is strided by TW → one load per element (2·TW per phase).
 
 > 💡 Lesson: coalescing is about the layout **in global memory**. Moving the irregular (transposed) access into shared memory is free of DRAM cost but not of instruction cost.
+
+![EEP524_HW4_corner_turn|700](Picture/EEP524_HW4_corner_turn.png)
+*How corner turning makes the M loads coalesced*

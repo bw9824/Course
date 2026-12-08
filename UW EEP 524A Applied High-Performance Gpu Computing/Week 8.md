@@ -1,6 +1,6 @@
 # Week 8 – Thread Coarsening and Register Tiling: SGEMM Kernels 4 and 5
 
-> **Lecture 8 (Tue Nov 24, 2026).** The tiled MMULT from Week 3 (Boehm's Kernel 3) still issues two shared-memory loads per FMA, so it stalls on the shared-memory queue. This lecture applies the tiling idea one level further down the hierarchy: each thread computes **several outputs** (thread coarsening) and keeps operands and accumulators in **registers** (register tiling). Kernel 4 uses a 1-D strip per thread; Kernel 5 uses a 2-D 8 × 8 square. This is the material behind project tier T3 ([[Course/UW EEP 524A Applied High-Performance Gpu Computing/HW/Final Project]]).
+> **Lecture 8 (Tue Nov 24, 2026).** The tiled MMULT from Week 3 (Boehm's Kernel 3) still issues two shared-memory loads per FMA, so it stalls on the shared-memory queue. This lecture applies the tiling idea one level further down the hierarchy: each thread computes **several outputs** (thread coarsening) and keeps operands and accumulators in **registers** (register tiling). Kernel 4 uses a 1-D strip per thread; Kernel 5 uses a 2-D 8 × 8 square. This is the material behind project tier T3 ([[Final Project]]).
 >
 > **Logistics**
 > - Leaderboard is live (overall and by tier); 19 of 24 teams had submitted T0. The AWS T4 image now has the dataset at `C:\resnet18\resnet18_pack`.
@@ -53,6 +53,9 @@ for (int dotIdx = 0; dotIdx < BLOCKSIZE; ++dotIdx)          // Kernel 3, one out
 | threadResults[TM] | register accumulators | 8 floats |
 | bkIdx / dotIdx / resIdx | outer (K-slices) / middle (k inside slice) / inner (which output) loop | K/BK = 512 / 8 / 8 iterations |
 | tmpB | register copy of Bs[dotIdx][threadCol], reused for all TM outputs | 1 float |
+
+![EEP524_W8_block_tile|700](HW/Picture/EEP524_W8_block_tile.png)
+*One block owns a BM×BN tile of C and walks K in steps of BK*
 
 ## 4. Kernel 4: Mapping Threads to Outputs and Loads
 **Compute mapping** (the 1 × 8 strip):
@@ -212,6 +215,9 @@ sgemm2DBlocktiling(int M, int N, int K, float alpha, const float *A,
 ```
 - Thread 37 → threadRow 2, threadCol 5 → owns C rows 16–23, columns 40–47 of the tile. Per dotIdx: 16 SMEM loads, then 64 FMAs; e.g. threadResults[19] += A[18][0]·B[0][43].
 
+![EEP524_W8_k5_threads|700](HW/Picture/EEP524_W8_k5_threads.png)
+*Kernel 5: mapping a thread to its 8×8 outputs*
+
 ## 10. Kernel 5: The Accounting
 | Per thread (K = 4096) | Kernel 3 | Kernel 4 | Kernel 5 |
 |---|---|---|---|
@@ -228,6 +234,9 @@ sgemm2DBlocktiling(int M, int N, int K, float alpha, const float *A,
 | 5 | **4** (= TM·TN / (TM + TN) = 64/16) | **32** |
 - Same shape argument at two scales: work grows with area, traffic with perimeter.
 - 32 FLOP/B is still below the A6000 ridge (~50 FLOP/B), but L2 hits between blocks sharing slabs raise the real DRAM-level intensity (cuBLAS reaches ≈ 245 FLOP/B on this problem).
+
+![EEP524_W8_thread_tiles|700](HW/Picture/EEP524_W8_thread_tiles.png)
+*SMEM loads per FMA per k-step: Kernel 3 → 4 → 5*
 
 ## 11. Kernel 5: The Warp's View of Shared Memory
 Warp 1 = threads 32–63 → threadRow ∈ {2, 3}, threadCol = 0…15.
@@ -267,7 +276,7 @@ Warp 1 = threads 32–63 → threadRow ∈ {2, 3}, threadCol = 0…15.
 2. Tuning / optimization matrix: grid/block sizes, tile sizes per level (SMEM, register), register and shared-memory usage, other parameters (where coefficients live, L1/L2 use).
 3. Baseline timing table (later scoped to the **T0 starter kernels**): CPU reference timings, host timer (`QueryPerformanceCounter` or `std::chrono::high_resolution_clock`) for several dataset sizes, CUDA Events for kernels.
 4. Nsight Compute results for `conv_direct.cu` and `conv_im2col.cu`: the top NCU recommendations with estimated speedups (and, added in Week 9, comparison against the host / event timings). Start optimizing from NCU's highest-ranked fixes.
-- In class, the instructor mapped the worklog onto the project roughly as: SMEM tiling ≈ T1, coarsening / register tiling ≈ T2–T3, tensor cores ≈ T4–T5. The project spec's official ladder is T1 tiled GEMM, T2 implicit GEMM, T3 register tiling ([[Course/UW EEP 524A Applied High-Performance Gpu Computing/HW/Final Project]]).
+- In class, the instructor mapped the worklog onto the project roughly as: SMEM tiling ≈ T1, coarsening / register tiling ≈ T2–T3, tensor cores ≈ T4–T5. The project spec's official ladder is T1 tiled GEMM, T2 implicit GEMM, T3 register tiling ([[Final Project]]).
 
 ---
 

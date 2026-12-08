@@ -46,6 +46,9 @@ pass 2 (second element):                2 3 | 6 7 | 10 11 | 14 15
 ```
 > 💡 This is the layout that stays **coalesced**: in each pass consecutive threads touch consecutive elements (Week 5). Problem 2's layout makes each warp access a stride-2 pattern.
 
+![EEP524_HW1_index_maps|700](Picture/EEP524_HW1_index_maps.png)
+*Which elements each thread owns in P1–P3*
+
 ## Problem 4
 **Q:** Vector length 8000, one output per thread, block size 1024, minimal number of blocks. How many threads are in the grid? A. 8192 B. 8200 C. 8000 D. 8196
 

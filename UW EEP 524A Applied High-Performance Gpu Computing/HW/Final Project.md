@@ -50,6 +50,9 @@ Every conv = one GEMM: out[M × N] = A[M × K] · Wᵀ with **M = B·OH·OW, N =
 - 3.63 GFLOP (1.81 GMAC) per image → FP32 ceiling on the T4 (8.1 TFLOP/s) ≈ **2,231 images/s**. Ridge ≈ 25 FLOP/B (FP32), ≈ 203 FLOP/B (FP16 tensor cores).
 - Explicit im2col at B = 64 writes and reads back ~462 MB per stage-1 conv → the case for implicit GEMM.
 
+![EEP524_FP_resnet18|700](Picture/EEP524_FP_resnet18.png)
+*ResNet-18 forward pass and the shape after each stage*
+
 ## 5. Tier Ladder (from the spec)
 | Tier | When | What |
 |---|---|---|
@@ -107,6 +110,9 @@ Every conv = one GEMM: out[M × N] = A[M × K] · Wᵀ with **M = B·OH·OW, N =
 - Every 5–15% run-to-run swing on the T4 can be clock/thermal, not code → A/B in the same session.
 - Small "non-conv" kernels mattered at T3: fc + top-5 + maxpool were ~7% of the pass.
 - Keep a CPU emulation path (`-DCPU_EMULATION`) and per-layer checks; verify every change before timing.
+
+![EEP524_FP_tiers|700](Picture/EEP524_FP_tiers.png)
+*Team 12 img/s by tier*
 
 ---
 

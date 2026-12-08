@@ -1,6 +1,6 @@
 # Week 6 – Final Project Intro, SRAM, L1/Shared Memory, Caches, Bank Conflicts
 
-> **Lecture 6 (Tue Nov 10, 2026).** Final project introduction, then the second half of the memory deep dive: on-chip SRAM, the L1/shared-memory unit, caches, and shared-memory bank conflicts (matrix transpose case study). Project details: [[Course/UW EEP 524A Applied High-Performance Gpu Computing/HW/Final Project]].
+> **Lecture 6 (Tue Nov 10, 2026).** Final project introduction, then the second half of the memory deep dive: on-chip SRAM, the L1/shared-memory unit, caches, and shared-memory bank conflicts (matrix transpose case study). Project details: [[Final Project]].
 >
 > **Logistics**
 > - No pop quiz. **HW4 extended to Sun 11/15, 11:59 PM**.
@@ -33,6 +33,9 @@ bank = (byte_address / 4) % 32
 | Stride 16 B (4 words) between lanes | 4-way conflict → 4 wavefronts |
 | Fixed column, lanes walk rows of a 32-wide tile | **32-way** conflict |
 - Conflicts apply **within one warp request** (not across warps; a *wave* is all warps on the device).
+
+![EEP524_W6_banks|700](HW/Picture/EEP524_W6_banks.png)
+*The stride sets how many ways the bank conflict is*
 
 ## 3. Caches
 - Exploit **spatial** and **temporal locality**; automatic (not programmer-controlled).
@@ -95,6 +98,9 @@ bank = (byte_address / 4) % 32
 - **Source view** shows conflicts per instruction (`STS`/`LDS`: ideal vs excessive wavefronts); **Memory table** shows the whole unit → often slightly higher because L1 global traffic competes for the same banks, and it is **non-deterministic** run to run.
 - K3/K4: excessive wavefronts = 0 per instruction; global loads/stores 4 sectors/request.
 - Performance: coalesced K2 ≈ 92% of copy; padded and swizzled ≈ copy speed (swizzled even slightly faster at 1024²).
+
+![EEP524_W6_padding_swizzle|700](HW/Picture/EEP524_W6_padding_swizzle.png)
+*Padding vs XOR swizzle for conflict-free column reads*
 
 ## 8. Profiling Setup Reminder
 - Release x64, `-lineinfo`, verbose PTX (`-Xptxas -v`) for register / smem usage.

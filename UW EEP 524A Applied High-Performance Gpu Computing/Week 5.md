@@ -23,6 +23,9 @@
 - GDDR (chips on the board, narrow fast bus, cheaper) vs **HBM** (stacks on an interposer, very wide bus, best BW/energy, data-center GPUs).
 - **Peak BW = bus width / 8 × data rate per pin**: A6000 384/8 × 16 GT/s = 768 GB/s; H100 5120/8 × ~5.2 = 3.35 TB/s. Good streaming kernels reach ~80-90%.
 
+![EEP524_W5_dram_bank|700](HW/Picture/EEP524_W5_dram_bank.png)
+*Cost of a row hit, row empty and row conflict*
+
 ## 2. Memory Hierarchy (Volta+)
 | Level | Size | Latency |
 |---|---|---|
@@ -32,6 +35,9 @@
 | DRAM | 16-192 GB | ≈ 400-800 cycles |
 - **Life of a load**: warp issues `LDG` → **coalescer** finds unique 32 B sectors → L1 lookup → miss → crossbar → **L2 slice** (address hash) → memory controller → DRAM burst → back to L2 → L1 → registers.
 - Hundreds of cycles → hidden only with **many warps and many requests in flight**.
+
+![EEP524_W5_memory_hierarchy|700](HW/Picture/EEP524_W5_memory_hierarchy.png)
+*Each level down is bigger and slower*
 
 ## 3. Sectors and Coalescing
 - If a warp touches **1 byte** of a sector, all **32 bytes** move. Caches tag 128 B lines but fill/evict each sector independently.
@@ -50,6 +56,9 @@ efficiency = bytes requested / (sectors × 32 B)        stride s: sectors = min(
 - **AoS vs SoA**: `pts[tid].x` with a 16 B struct → 16 sectors, 25% useful; SoA `xs[tid]` → 4 sectors, 100%. AoS is fine if each thread loads the whole struct as one `float4`.
 - `cudaMalloc` aligns to ≥ 256 B; keep 2-D row pitch a multiple of 32 B (ideally 128 B) → `cudaMallocPitch`.
 - **Judging rule**: an access is coalesced if the index has the form `A[(terms independent of threadIdx.x) + threadIdx.x]`.
+
+![EEP524_W5_coalescing|700](HW/Picture/EEP524_W5_coalescing.png)
+*Cost of one warp load = number of 32 B sectors touched*
 
 ## 4. Latency Hiding (Little's Law)
 ```

@@ -48,6 +48,9 @@ For an R×C matrix (R rows, C columns):
 
 > 💡 cuBLAS (Fortran heritage) is column-major — a common bug source later when calling it from row-major C code.
 
+![EEP524_W2_row_major|700](HW/Picture/EEP524_W2_row_major.png)
+*How a 2-D index flattens into a 1-D address*
+
 ## 6. Device Memory: cudaMalloc / cudaMemcpy
 ```c
 float *h_p = (float*)malloc(N * sizeof(float));                    // host
@@ -107,6 +110,9 @@ dim3 dimBlock(16, 16, 1);                         // 80 × 64 threads total
 - Four regions: (1) fully inside; (2) right-edge blocks with empty columns; (3) bottom-edge blocks with empty rows; (4) corner with both.
 - These edges cause **warp control-flow divergence** (threads in one warp take different paths) → slower. Region 3 has whole warps idle; region 2 has partially active warps.
 - Larger images → edge cost becomes negligible.
+
+![EEP524_W2_boundary|700](HW/Picture/EEP524_W2_boundary.png)
+*The grid is rounded up, so the extra threads must be masked by an if*
 
 ## 11. Example Kernels
 **Color → grayscale** (one input pixel → one output pixel, fully independent)

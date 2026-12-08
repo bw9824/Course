@@ -65,6 +65,9 @@
 
 **Q2 – tile size vs AI:** per phase a thread loads 2 floats (8 B) and does TW multiply-adds (2·TW FLOPs) → **AI ≈ TW / 4**: 2 (TW = 8), 4 (16), 8 (32), vs 0.25 for the naive kernel. TW is capped at 32 by 1,024 threads per block, and shared memory / occupancy also limit it.
 
+![EEP524_HW3_ntile_types|700](Picture/EEP524_HW3_ntile_types.png)
+*Type 1 vs Type 2 blocks and the divergence count*
+
 ## Programming: Control Divergence Kernels
 - `branchKernel`: plain if/else, one path an FMA loop, the other a `sqrtf` loop.
 - `nestedBranchKernel`: a warp split into groups of 8, 4, 4 and 16 lanes (4 paths).
