@@ -1,61 +1,58 @@
 # Arithmetic Circuits (MUX, Priority Encoder, Shifter, Adder, Counter)
 
-## Big Picture
-- Recurring lesson: **parallel prefix computation shortens the critical path** (priority encoder, carry look-ahead) at the cost of regularity/area.
-- MUX circuit details: TG short-circuit current from S/S' skew; **charge sharing** in tri-state buffers.
-- Shifters = build an extended word, then pick N bits (**funnel**: log mux tree or array).
-- Adders: ripple carry is O(N); **generate/propagate** (g = ab, p = a + b) let carries be computed in groups → carry-skip, look-ahead, select.
-- Subtraction is free: `u − v = u + ~v + 1`.
-
----
-
 ## 1. Multiplexers
-| Type | Select | Equation |
+| Type | Select | Equation (CMOS versions are inverting) |
 |---|---|---|
-| **Encoded** 4:1 | 2-bit S1S0 | `Z = S1'S0'D0 + S1'S0 D1 + S1S0' D2 + S1S0 D3` |
-| **One-hot** | One select line per input | `Z = S0D0 + S1D1 + S2D2 + …` (TG per input) |
+| **Encoded** 4:1 | 2-bit S1S0 | `Z = S1'S0'·D0' + S1'S0·D1' + S1S0'·D2' + S1S0·D3'` |
+| **One-hot** | One select line per input | `Z = S0·D0' + S1·D1' + S2·D2' + …` (one TG per input) |
 
-**Short-circuit current in transmission gates**
-- Single gate (L09): PUN & PDN both on during a slow input edge.
-- **New problem in TG MUXes**: delay between **S and S'** → both TGs partly on → current between the two data inputs.
-- Fixes:
-  - Strong select inverter → minimize S/S' skew.
-  - **Delay matching**: `S = not(not(S_raw))` with two small inverters, `S' = not(S_raw)` with one big inverter.
-  - Have upstream logic produce complementary S and S' directly.
+## 2. Short-Circuit Current Revisited
+- Previously (L09): PUN/PDN both on due to a non-ideal input transition — affects a single CMOS gate.
+- **New problem in TG MUXes**: delay between the complementary inputs **S and S'** → for a moment both TGs are partly on, so the driver of A (PDN on) and the driver of B (PUN on) are shorted together.
 
-**Charge sharing in tri-state buffers**
-- Good design: the S-controlled transistors sit **next to the output**, so when S = 0 the output is isolated from internal parasitic caps.
-- Inferior design (data transistors next to output): toggling D while disabled can connect an internal node's charge to the floating output → disturbs it (**charge sharing**).
+![EE476_L12_tg_short|850](Picture/EE476_L12_tg_short.png)
 
-## 2. Priority Encoder
-- Find the **first 1** (lowest index has priority) → one-hot output. a.k.a. prefix detection. Uses: next-instruction logic, interrupt controllers.
+**Solutions**
+- Increase the select inverter's drive strength to minimize the delay between S and S'.
+- **Delay matching**: run S_raw through two small inverters `S = not(not(S_raw))` and one big inverter `S' = not(S_raw)`.
+- Have upstream gates generate complementary outputs for S and S'.
+
+## 3. Charge Sharing in Tri-State Buffers
+- Two tri-state designs: S-controlled transistors **next to the output** (left, ✔) vs. data transistors next to the output (right).
+- The left design is better: when **S = 0**, the output is **disconnected from the parasitic capacitors** inside the stack.
+- In the inferior design, even when S = 0, **toggling D** may connect one of the two internal parasitic capacitors to the output. Charge accumulated on them may affect the output — "**charge sharing**".
+
+## 4. Priority Encoder
+- Detect the **first 1** based on priority (index 0 first). a.k.a. "**prefix detection**" (how many "prefix-0"s are there?).
+- Use cases: next-instruction logic, interrupt controllers.
 ```
-a: 0 0 0 1 1 0 1 0
+a: 0 0 0 1 1 0 1 0   (a0 … a7)
 z: 0 0 0 1 0 0 0 0
-z0 = a0,   z_i = a_i · Π_{k<i} a_k'
+z0 = a0,   z_{i+1} = a_{i+1} · Π_{k=0}^{i} a_k'
 ```
-**Prefix form**
+**Intermediate values** (recursive!)
 ```
 x_{i:i} = a_i'
-x_{i:j} = Π_{k=i..j} a_k' = x_{i:m} · x_{m+1:j}     ← associative → build a tree
-z_i = a_i · x_{0:i−1}
+x_{i:j} = Π_{k=i}^{j} a_k' = x_{i:m} · x_{m+1:j}
+z_i     = a_i · x_{0:i−1}
 ```
-- Linear chain → O(N) delay; **tree of prefix ANDs → O(log N)**.
+![EE476_L12_priority|850](Picture/EE476_L12_priority.png)
+- Implementations: (a) ripple, (b) look-ahead, (c) increment, (d) **Sklansky** tree.
 
-> 💡 Key lesson: parallel (prefix) computation shortens the critical path, but breaks the nice regular structure.
+> 💡 Key lesson: **parallel computing shortens the critical path**, but sometimes complicates circuit design (**breaks regularity**).
 
-## 3. Shifter Operations
+## 5. Shifter Operations
 Example `8'b1010_1100`, shift by 3:
 | Op | Result |
 |---|---|
-| SLL (shift left logical) | `0_1100_000` |
-| SRL (shift right logical) | `000_1010_1` |
-| SRA (shift right arithmetic) | `111_1010_1` (sign fill) |
-| ROL (rotate left) | `0_1100_101` |
-| ROR (rotate right) | `100_1010_1` |
+| SLL (shift left logical) | `8'b0_1100_000` |
+| SRL (shift right logical) | `8'b000_1010_1` |
+| SRA (shift right arithmetic) | `8'b111_1010_1` (sign fill) |
+| ROL (rotate left) | `8'b0_1100_101` |
+| ROR (rotate right) | `8'b100_1010_1` |
 
-## 4. Funnel Shifter
-**Step 1** — build a (2N−1)-bit word Z, then always do a **right shift**:
+## 6. Funnel Shifter
+**Step 1** — construct a (2N−1)-bit extended input `Z[2N−2:0]`, then always shift **right** by the offset:
 | Operation | Z[2N−2:N] | Z[N−1] | Z[N−2:0] | Offset |
 |---|---|---|---|---|
 | Logical R | 0 | X[N−1] | X[N−2:0] | K |
@@ -65,124 +62,135 @@ Example `8'b1010_1100`, shift by 3:
 | Arithmetic L | X[N−1:1] | X[0] | 0 | ~K |
 | Rotate L | X[N−1:1] | X[0] | X[N−1:1] | ~K |
 
-**Step 2** — select N bits by shift amount:
-| Structure | How | Note |
+**Step 2** — select N bits based on the shift amount (shmt):
+
+![EE476_L12_funnel|850](Picture/EE476_L12_funnel.png)
+
+| Structure | How | Key difference |
 |---|---|---|
-| **Logarithmic** | One mux level per shamt bit: shamt[1] = 1 → shift 2, shamt[0] = 1 → shift 1 | log₂N levels of 2:1 MUXes |
-| **Array** | Decode shamt to one-hot → wide one-hot MUX per output bit | One level but N-input muxes, big wiring |
+| **Logarithmic** | One 2:1 mux level per shmt bit: shmt[1] = 1 → shift by 2, else forward; shmt[0] = 1 → shift by 1, else forward | **MUX tree** |
+| **Array** | Decode shmt → one-hot; a MUX array | **Wide one-hot MUX** |
 
-## 5. Barrel Shifter
-- **Rotate + mask**.
-- Left/right with one rotator: left by x = right by −x = right by `~x + 1` → **pre-shift by 1** and invert shamt (e.g. `k1 = MUX(left, ~shmt[1], shmt[1])` = `left XOR shmt[1]`).
-- Which bits to mask? **Thermometer decoder** (reverse of a priority encoder).
+## 7. Barrel Shifter
+- **Rotate + masking**.
+- Supporting left/right (and negative shmt): **left by x = right by −x = right by ~x + 1** → **pre-shift by 1**, then `k1 = MUX(left, ~shmt[1], shmt[1]) = XOR(left, shmt[1])`.
+- **Masking**: which bits to mask? A **thermometer decoder** — a "reverse priority encoder".
 
-## 6. 2's Complement & Subtraction
+## 8. Revisiting 2's Complement
+- N bits encode 2^N discrete numbers. Unsigned: encoding = binary value (5 = 3'b101).
+- Signed: want a roughly equal positive/negative range, simple circuits. Note −1 = 3'b111 (since −1 + 1 = 0), and −3 + 2 = 3'b101 + 3'b010 = 3'b111 → **the same adder works for positive and negative numbers**.
 ```
 x = −2^(N−1)·b_{N−1} + Σ_{i=0}^{N−2} 2^i·b_i
 ```
-- Roughly symmetric range, and the **same adder** works for signed & unsigned (e.g. `−3 + 2 = 101 + 010 = 111 = −1`).
-- Negation: `−v = ~v + 1` ⇒ **`u − v = u + ~v + 1`** (Verilog `u + (~v) + 1`): invert B, set carry-in = 1.
+![EE476_L12_twos_wheel|550](Picture/EE476_L12_twos_wheel.png)
+- Subtraction: `u − v = u + (−v)`; derive `−v = 2^(N−1)v_{N−1} − Σ 2^i v_i = … = 1 + v̄` (bit-wise inverse).
+- Therefore **`u − v = u + v̄ + 1`** (Verilog `u + (~v) + 1`) — works on unsigned inputs or 2's-complement signed inputs.
 
-## 7. Half & Full Adder
+## 9. Half & Full Adder
 | A | B | S | Cout |
 |---|---|---|---|
 | 0 | 0 | 0 | 0 |
 | 0 | 1 | 1 | 0 |
 | 1 | 0 | 1 | 0 |
 | 1 | 1 | 0 | 1 |
-- Half adder: `S = A ⊕ B` (XOR, not XNOR!), `Co = AB`.
-- Full adder: `S = A ⊕ B ⊕ Ci`, `Co = AB + ACi + BCi` (majority). Costly from plain NAND/NOR/INV.
+- **Half adder**: `s = a ⊕ b` (XOR gate — **not XNOR!!!**), `co = ab` (1 + 1 = 2'b10 → carry out).
+- **Full adder** (three inputs): `s = abci + a'b'ci + a'bci' + ab'ci'` (odd parity), `co = ab + aci + bci` (majority). Costly when built with standard gates (NAND/NOR/INV).
 
-**Mirror full adder** — exploit regularity:
+**Mirror full adder** — leverage logic regularity:
 ```
-Co = (A + B)·Ci + AB
-S  = ABCi + Co'·(A + B + Ci)       ← reuses Co'
+co = (a + b)·ci + ab
+s  = abci + co'·(a + b + ci)        ← reuses co'
 ```
-- PUN and PDN are identical ("mirror") structures → fewer transistors; produces inverted outputs.
-- In a multi-bit adder, alternate **inverted/non-inverted** bit cells to **save inverters** on the carry chain.
+- PUN and PDN have identical ("mirror") structure → fewer transistors; produces inverted outputs.
 
-## 8. Ripple-Carry Adder
-- Chain of N full adders; carry ripples from bit 0 to bit N−1 → **critical path O(N)**: `c_i → c_{i+1}` dependency.
-- Can we parallelize like the priority encoder? Not directly → rewrite the carry.
+## 10. Multi-Bit (Ripple-Carry) Adder
+![EE476_L12_ripple_fa|850](Picture/EE476_L12_ripple_fa.png)
+- `C_in` is useful for supporting subtraction (C_in = 1 for the "+1").
+- **Save on inverters**: alternate inverted/non-inverted bit cells along the carry chain.
+- **Critical path**: the carry ripples through every bit → **O(N)**. Can we use parallelism like the priority encoder? Not straightforward, due to the `c_i → c_{i+1}` dependency.
 
-## 9. Generate & Propagate
+## 11. Carry Propagation and Generation
 ```
 c_{i+1} = (a_i + b_i)·c_i + a_i·b_i
-g_i = a_i·b_i      generate:  if 1, carry out = 1 regardless of c_i
-p_i = a_i + b_i    propagate: if 1, carry out = c_i   (classic def: a_i ⊕ b_i — both work for carries)
-c_{i+1} = p_i·c_i + g_i
-s_i = a_i ⊕ b_i ⊕ c_i
+g_i = a_i·b_i      carry generation:  if g_i = 1, c_{i+1} = 1 regardless of c_i
+p_i = a_i + b_i    carry propagation: if p_i = 1, c_{i+1} = c_i
+c_{i+1} = p_i·c_i + g_i,      s_i = a_i ⊕ b_i ⊕ c_i
 ```
-- p_i, g_i don't depend on the carry chain and are computed **in parallel** for all bits.
+- Quick note: the classic definition is `p_i = a_i ⊕ b_i` (reusable for s_i); both work in the carry chain.
+- p_i and g_i are **independent of the carry chain** and computed **in parallel** for all digits. Not super helpful yet… the dependency `c_{i+1} = p_i·c_i + g_i` still exists.
 
-**Group P/G**
+**Group P/G** — do as much as possible before depending on c_i:
 ```
-c4 = p3p2p1p0·c0 + (p3p2p1g0 + p3p2g1 + p3g2 + g3)
-   = p_{3:0}·c0 + g_{3:0}
+c4 = p3c3 + g3 = … = p3p2p1p0·c0 + (p3p2p1g0 + p3p2g1 + p3g2 + g3)
+   = p_{3:0}·c0 + g_{3:0}           ← neither p_{3:0} nor g_{3:0} depends on the carry chain!
 
-p_{i:j} = p_i p_{i−1} … p_j            = p_{i:k} · p_{k−1:j}
-g_{i:j} = g_i + Σ p_{i:k} g_{k−1}       = g_{i:k} + p_{i:k} · g_{k−1:j}
+p_{i:j} = p_i p_{i−1} … p_j = Π_{k=j}^{i} p_k                 (p_{i:i} = p_i;  p_{i:j} = p_{i:k}·p_{k−1:j})
+g_{i:j} = g_i + Σ_{k=j+1}^{i} p_{i:k}·g_{k−1}                  (g_{i:i} = g_i;  g_{i:j} = g_{i:k} + p_{i:k}·g_{k−1:j})
 c_{i+1} = p_{i:j}·c_j + g_{i:j}
 ```
-- Associative combine `(g, p) ∘ (g', p') = (g + p·g', p·p')` → prefix trees, just like the priority encoder.
-- Implement with **AO21** gates (`OR(AND2, 1)`) and bubble pushing (alternating AOI/OAI).
+- Associative combine → prefix trees (black cell = G & P, gray cell = G only, buffer). Built from **AO21** = `OR(AND2, 1)`; exploit bubble propagation.
 
-> ⚠️ Index convention changes on the carry-skip slides (textbook): bits numbered **16:1**, `c_in` is carry-in, **c_i = carry-OUT of bit i**. Earlier slides used 15:0 with c_i = carry-IN.
+## 12. Carry-Skip, Look-Ahead and Select Adders (16-bit, 4-bit groups)
+> ⚠️ **Index change** (textbook convention): previously bits 15:0, c_0 = carry-in, c_16 = MSB carry-out, **c_i = carry-IN of bit i**. Here bits **16:1**, c_in = carry-in, c_0 = LSB carry-out, c_16 = MSB carry-out, **c_i = carry-OUT of bit i**.
 
-## 10. Carry-Skip Adder (16-bit, 4-bit groups)
-- Per group compute `p_{i:j}`. If **p_{i:j} = 1**, carry-out = carry-in → **skip** the group via a MUX.
-- If p_{i:j} = 0, c_j doesn't depend on c_{i−1} at all (group generates or kills).
-```
-Critical path: generate in group 1, propagate through groups 2–3 via skip, ripple in group 4
-  g1 = 1, g2..g4 = 0, p_{4:1} = 0;   p_{8:5} = p_{12:9} = 1;   p13..p16 = 1
-t_pd = t_pg + 3·t_AO21 + 3·t_mux + 3·t_AO21 + t_xor2
-t_cd = 2·t_xor2        (s1 = a1 ⊕ b1 ⊕ c_in)
-```
-- Real numbers depend on gate implementation (e.g. AND5 for p4p3p2p1c_in, XOR3 for the sum).
+![EE476_L12_adders|850](Picture/EE476_L12_adders.png)
 
-## 11. Carry Look-Ahead Adder (CLA)
-- Compute **group** p/g for each 4-bit block with a dedicated P/G network, then ripple only **between groups** (and inside the last).
+**Carry-skip**
+- Red box = 4-bit P/G network. Recall `c_j = p_{i:j}·c_{i−1} + g_{i:j}`.
+- **Key**: if `p_{i:j} = 0`, c_j **no longer depends on c_{i−1}**! Otherwise c_j takes the faster of `p_{i:j}·c_{i−1}` and `g_{i:j}` (the former is typically faster) → a MUX skips the group.
+- Critical path: generate in group 1 (`g1 = 1, g2 = g3 = g4 = 0`, so `p_{4:1} = 0`), propagate through groups 8:5 and 12:9 by skipping (`p_{8:5} = p_{12:9} = 1`), then ripple through 16:13 (`g16..g13 = 0, p16..p13 = 1`):
 ```
-t_pd = t_pg + t_pg(4) + 3·t_AO21 + 3·t_AO21 + t_xor2
-g_{4:1} = p4p3p2g1 + p4p3g2 + p4g3 + g4      ← the t_pg(4) block
+t_pd = t_pg + 3t_ao21 + 3t_mux + 3t_ao21 + t_xor2
+t_cd = 2t_xor2          (s1 = a1 ⊕ b1 ⊕ c_in; slide writes c1)
 ```
+- Real numbers depend on the gate implementation (e.g. AND5 for p4p3p2p1c_in, XOR3 for a1 ⊕ b1 ⊕ c_in).
 
-## 12. Carry-Select Adder
-- For each upper group compute sums for **both** c_in = 0 and c_in = 1, then **MUX** when the real carry arrives → trades **area for speed**.
+**Carry look-ahead (CLA)**: bit & group P/G network per block, ripple only between blocks (and in the last block):
 ```
-t_pd = t_pg + 4·t_AO21 + 2·t_AO21 + t_mux
+t_pd = t_pg + t_pg(4) + 3t_ao21 + 3t_ao21 + t_xor2
+        gen p,g  group P,G  look-ahead  ripple 16:13  sum
 ```
 
-## 13. Comparison
+**Carry select**: compute both (c_in = 0 and 1), then select — trade off **area for performance**:
+```
+t_pd = t_pg + 4t_ao21 + 2t_ao21 + t_mux
+```
+
+**Performance comparison**
 | Adder | t_pd | Distinguishing term |
 |---|---|---|
-| Carry-skip | t_pg + 3t_AO21 + 3t_mux + 3t_AO21 + t_xor2 | 3t_mux + t_xor2 |
-| Look-ahead | t_pg + t_pg(4) + 3t_AO21 + 3t_AO21 + t_xor2 | t_pg(4) + t_xor2 |
-| Select | t_pg + 4t_AO21 + 2t_AO21 + t_mux | t_mux |
-- Skip and look-ahead are close; select is fastest but largest.
+| Carry skip | t_pg + 3t_ao21 + 3t_mux + 3t_ao21 + t_xor2 | 3t_mux + t_xor2 |
+| Carry look-ahead | t_pg + t_pg(4) + 3t_ao21 + 3t_ao21 + t_xor2 | t_pg(4) + t_xor2 |
+| Carry select | t_pg + 4t_ao21 + 2t_ao21 + t_mux | t_mux |
+- Skip and look-ahead are pretty close (`g_{4:1} = p4p3p2g1 + p4p3g2 + p4g3 + g4`).
 
-**Variable group size**: LSB carries are needed earlier on the critical path → use **smaller groups at the LSB end, larger at the MSB end**.
+**Variable group size**: least significant bits matter more than most significant bits!! → **smaller groups at the LSB end, larger at the MSB end**.
 
-## 14. Counters
-**RTL** (sync reset, no enable, free-running from 0)
+## 13. Counters
+**RTL example** — synchronous reset, no enable, no terminal count (terminal = max), non-programmable (initial = 0)
 ```systemverilog
 always_ff @(posedge clk) begin
   if (~rst_n) begin
-    cnt  <= '0;
+    cnt  <= 'b0;
     done <= 1'b0;
   end else begin
     cnt  <= cnt + 1;
-    done <= &cnt;          // terminal count: all ones
+    done <= &cnt;
   end
 end
 ```
+
+**Basic counter**: toggle a flop when **ALL lower-significance bits are ones** (AND gates); TC = terminal count (overflow).
+
+![EE476_L12_counter|850](Picture/EE476_L12_counter.png)
+
 | Type | Idea | Pros / cons |
 |---|---|---|
-| **Basic synchronous** | Toggle bit i when **all lower bits are 1** (AND chain); TC = terminal count / overflow | AND chain = long critical path for wide counters |
-| **Fast counter** | Split into least- / most-significant segments (LSS-TC, MSS-TC); MSS may take > 1 cycle (skewed clocks, more segments, or intentional **multi-cycle paths**) | Breaks the long AND path |
-| **Async (ripple)** | Each flop's output clocks the next | Very fast & simple, but hard to analyze (variation/setup/hold) → limited use |
-| **Up/down** | `cnt + 1` or `cnt − 1 = cnt + 4'b1111` (adder with `up` selecting the addend) | |
-| **Multi-function** | Up, down, **preload**, enable, reset (mux in front of D) | |
+| **Basic synchronous** | XOR toggle + AND chain | Challenge: AND gates form a **long critical path** for wide counters |
+| **Fast counter** | Break into a least-significant segment (prescalar, LSS-TC) and a most-significant segment (MSS-TC) | Breaks the long path; MSS may take > 1 cycle (skewed clocks, more sections, or intentional **multi-cycle paths**) |
+| **Async (ripple) counter** | Use each flop's output as the next flop's clock | Very fast and simple, but async behavior is difficult for variation/setup/hold analyses → limited use |
+| **Up/down** | Up: `cnt <= cnt + 1`; down: `cnt <= cnt − 1 = cnt + 4'b1111` | One adder, `up` selects the addend |
+| **Multi-function** | Up, down, **preload**, enable, reset | Mux (load) in front of D, en gates the clock |
 
-## 15. [Optional] Topics Listed
-- Leading-zero detector, multiplier, floating-point arithmetic (not in these slides).
+## 14. [Optional] Topics
+- Leading-zero detector, multiplier, floating-point arithmetic — listed in the outline, not covered in these slides.
