@@ -1,7 +1,7 @@
 # Traffic Light, Flip-Flop Realities, Number Systems, Adders, Two's Complement
 
 ## 1. Traffic Light Controller
-**Problem** (posted at the end of Week 4, solved in class this week):
+**Problem**:
 - A busy highway is crossed by a little-used farm road. Sensor **C** = a car is waiting on the farm road.
 - No car → the highway stays green.
 - Car waiting → highway goes Green → Yellow → Red, and the farm road turns green. The farm road stays green only while cars are there, and never longer than a set interval. Then farm goes Green → Yellow → Red and the highway turns green again.
