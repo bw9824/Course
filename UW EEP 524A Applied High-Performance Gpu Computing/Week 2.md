@@ -1,11 +1,6 @@
-# Week 2 - Multidimensional Grids, CUDA Device Code, GPU Hardware 101
+# Week 2 – Multidimensional Grids, CUDA Device Code, GPU Hardware 101
 
-## Big Picture
-- Memory is **flat (1D)**. 2D images and 3D volumes are **linearized** (row-major in C/CUDA). A thread's **global index** is computed with exactly the same math as an offset into a flattened array.
-- Grids and blocks can be **1D/2D/3D** (`dim3`). Data size is rarely a multiple of the block size → extra threads → **bounds checks** in every kernel.
-- **Reads may overlap, writes must be unique** — the rule that keeps simple kernels (grayscale, blur) race-free.
-- Hardware view: **blocks** are assigned to **SMs**; inside an SM, **warps of 32 threads** are the scheduling unit. Block size choice decides how full each SM gets (**occupancy**).
-- Always **verify** GPU results against a CPU baseline using **tolerances** — floating point isn't associative.
+> **Lecture 2 (Tue Oct 13, 2026).** Second pass over CUDA: multidimensional grids and the index math that maps threads to 2-D/3-D data, explicit device memory management, kernel language rules, result verification, and a first look at the T4 hardware (SMs, warps, occupancy). This is the material HW1 is built on.
 
 ---
 
@@ -320,3 +315,12 @@ Lecture example (Volta: 2048 threads, 32 blocks per SM):
   - Good for checking values; **not** for race/deadlock debugging or profiling (it serializes execution). Remove in Release.
   - Output order is **not guaranteed** (in practice monotonic within a warp only).
 - `--resource-usage` nvcc flag: registers and shared memory per kernel (VS: CUDA C/C++ → Command Line → Additional Options).
+
+---
+
+## 24. Takeaways
+- Memory is **flat (1D)**. 2D images and 3D volumes are **linearized** (row-major in C/CUDA). A thread's **global index** is computed with exactly the same math as an offset into a flattened array.
+- Grids and blocks can be **1D/2D/3D** (`dim3`). Data size is rarely a multiple of the block size → extra threads → **bounds checks** in every kernel.
+- **Reads may overlap, writes must be unique** — the rule that keeps simple kernels (grayscale, blur) race-free.
+- Hardware view: **blocks** are assigned to **SMs**; inside an SM, **warps of 32 threads** are the scheduling unit. Block size choice decides how full each SM gets (**occupancy**).
+- Always **verify** GPU results against a CPU baseline using **tolerances** — floating point isn't associative.

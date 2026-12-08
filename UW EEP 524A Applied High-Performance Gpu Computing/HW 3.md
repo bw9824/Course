@@ -1,105 +1,170 @@
-# HW 3 - Occupancy、Warp Divergence、Tiled MMULT 任意大小、NCU Roofline
+> **Context.** HW3 (due Fri Nov 6, 2026, 11:59 PM) covers Week 4: occupancy limits, control divergence (analysis + measured in NCU), the general tiled MMULT for any matrix size, and tile-size / launch-configuration tuning on the NCU roofline.
 
-> 截止：11/6（五）11:59 PM。繳交：PDF、hw3.cu、check_Cuda_Status.h、17 個 .ncu-repz 的 zip。
+---
 
-## 選擇題 / 計算題
+## Problem 1
+**Q:** An SM can hold up to 1536 threads and up to 4 blocks. Which block size gives the most threads in the SM? A. 128 B. 256 C. 512 D. 1024
 
-| 題 | 答案 | 重點 |
+**Ans: C. 512**
+
+| Threads / block | Blocks that fit | Threads in SM | Limiter |
+|---|---|---|---|
+| 128 | 4 | 512 | block slots |
+| 256 | 4 | 1,024 | block slots |
+| **512** | **3** | **1,536** | thread slots (full) |
+| 1024 | 1 | 1,024 | a 2nd block would need 2,048 threads |
+
+## Problem 2
+**Q:** Vector length 2000, one element per thread, block size 512. How many threads are in the grid? A. 2000 B. 2024 C. 2048 D. 2096
+
+**Ans: C. 2048** → ceil(2000 / 512) = 4 blocks × 512 = 2,048 threads.
+
+## Problem 3
+**Q:** With the previous question, how many warps diverge because of the bounds check? A. 1 B. 2 C. 3 D. 6
+
+**Ans: A. 1** → only the warp of threads 1984–2015 straddles i < 2000 (16 lanes work, 16 don't). The last warp (2016–2047) is entirely out of range → all lanes take the same path → **no divergence**.
+
+## Problem 4
+**Q:** A device allows 64 blocks and 2048 threads per SM. Which assignments are possible, and at what occupancy?
+
+**Ans:** All five are possible.
+
+| Assignment | Threads | Occupancy |
 |---|---|---|
-| 1 | **C. 512 threads/block** | SM 上限 1536 threads、4 blocks。128/256 → 被 4 blocks 卡在 512/1024；**512 × 3 = 1536** 剛好滿；1024 只能放 1 個 |
-| 2 | **C. 2048** | ceil(2000/512) = 4 blocks → 4 × 512 = 2048 threads |
-| 3 | **A. 1** | 只有 threads 1984–2015 這個 warp 跨過 i < 2000 邊界（16 做事、16 不做）；最後一個 warp（2016–2047）全部超出 → 不 diverge |
-| 4 | **五個都可以** | 上限 64 blocks、2048 threads/SM |
-| 5 | 見下表 | |
+| A. 8 × 128 | 1,024 | 50% |
+| B. 16 × 64 | 1,024 | 50% |
+| C. 32 × 32 | 1,024 | 50% |
+| D. 64 × 32 | 2,048 | **100%** |
+| E. 32 × 64 | 2,048 | **100%** |
 
-**Problem 4**
-| | Blocks | Threads/block | Total | Occupancy |
+## Problem 5
+**Q:** GPU limits: 2048 threads, 32 blocks and 65,536 registers per SM. Can each kernel reach full occupancy? If not, what limits it?
+
+**Ans:**
+
+| Kernel | Result | Reasoning |
+|---|---|---|
+| A. 128 threads/block, 30 regs | **100%** | 2048/128 = 16 blocks ≤ 32; 2048 × 30 = 61,440 ≤ 65,536 |
+| B. 32 threads/block, 29 regs | **50%**, block limit | 2048 threads need 64 blocks, only 32 allowed → 1,024 threads |
+| C. 256 threads/block, 34 regs | **87.5%**, register limit | 2048 × 34 = 69,632 > 65,536; 256 × 34 = 8,704 regs/block → 7 blocks → 1,792 threads |
+
+## Analysis: Divergence of the N-Tile Loads
+**Q:** As Lecture 4 did for the M tiles, compute the divergence of the N-tile loads (100 × 100 matrices, 16 × 16 tiles). How many warp-phases diverge for Type 1 and Type 2 blocks, and overall? When does the impact become minimal? How does tile size affect AI?
+
+**Ans:** Grid 7 × 7 blocks, 8 warps per block (each warp = 2 tile rows), 7 phases.
+- **Type 1** (42 blocks, not in the rightmost column): all lanes pass the column check. In the last phase only tile rows 0–3 are valid (rows 96–99), which are 2 **whole** warps → no divergence.
+- **Type 2** (7 rightmost blocks): only tx = 0–3 load columns 96–99 → every warp diverges in phases 1–6 (7 × 8 × 6 = 336); in the last phase only the first 2 warps have valid rows (7 × 2 = 14) → **350**.
+
+| Block type | Divergent / total warp-phases | % |
+|---|---|---|
+| Type 1 | 0 / 2,352 | 0% |
+| Type 2 | 350 / 392 | 89.3% |
+| **Total** | **350 / 2,744** | **12.76%** |
+
+**Q1 – when is the impact minimal?** If the dimensions are multiples of TILE_WIDTH there is **no** divergence. Otherwise only edge tiles diverge, so the impact shrinks as matrices grow: ~1.6% of warp-phases for 1000 × 1000 with 16 × 16 tiles.
+
+**Q2 – tile size vs AI:** per phase a thread loads 2 floats (8 B) and does TW multiply-adds (2·TW FLOPs) → **AI ≈ TW / 4**: 2 (TW = 8), 4 (16), 8 (32), vs 0.25 for the naive kernel. TW is capped at 32 by 1,024 threads per block, and shared memory / occupancy also limit it.
+
+## Programming: Control Divergence Kernels
+- `branchKernel`: plain if/else, one path an FMA loop, the other a `sqrtf` loop.
+- `nestedBranchKernel`: a warp split into groups of 8, 4, 4 and 16 lanes (4 paths).
+- **mode 0** keys the branch on the **warp index** (no divergence); **mode 1** on the **thread index** (lanes split). Each mode sends the same number of threads down each path; every branch writes to global memory so the compiler can't remove it.
+- 4,194,304 threads = 16,384 blocks × 256 (~102 waves on 40 SMs), 64 loop iterations per path.
+
+| Metric (NCU) | Single, no div | Single, div | Nested, no div | Nested, div |
 |---|---|---|---|---|
-| A. 8 × 128 | 8 | 128 | 1024 | 50% |
-| B. 16 × 64 | 16 | 64 | 1024 | 50% |
-| C. 32 × 32 | 32 | 32 | 1024 | 50% |
-| D. 64 × 32 | 64 | 32 | 2048 | 100% |
-| E. 32 × 64 | 32 | 64 | 2048 | 100% |
-
-**Problem 5**（2048 threads、32 blocks、65,536 registers / SM）
-| | 結果 | 原因 |
-|---|---|---|
-| A. 128 threads, 30 regs | **100%** | 16 blocks < 32；2048 × 30 = 61,440 ≤ 65,536 |
-| B. 32 threads, 29 regs | **50%**（block 數限制） | 要 64 blocks 才滿，但上限 32 → 1024 threads |
-| C. 256 threads, 34 regs | **87.5%**（register 限制） | 每 block 256 × 34 = 8,704 regs → 只放得下 7 blocks = 1792 threads |
-
-## Analysis：N tile 的 divergence（100×100、16×16 tile）
-- 7 × 7 blocks，每 block 8 warps，7 個 phase，**每個 warp 跨 2 列 tile**。
-
-| 類型 | Divergent / 總 warp-phase | 說明 |
-|---|---|---|
-| Type 1（非最右欄的 42 blocks） | **0 / 2,352** | 最後一個 phase 只有前 4 列有效 = 剛好 2 個完整 warp → 不 diverge |
-| Type 2（最右欄 7 blocks） | **350 / 392** | 只有 tx 0–3 能讀到 col 96–99：前 6 phase 每個 warp 都 diverge（7×8×6 = 336），最後 phase 只有前 2 warp 有效（+14） |
-| **合計** | **350 / 2,744 = 12.76%** | |
-- 和 M tile 的結果（Lecture 4）一樣是 12.76%，但 diverge 的位置不同。
-- **Q1**：矩陣是 TILE_WIDTH 的倍數 → 完全不 diverge；否則只有邊緣 tile 會 diverge，矩陣越大比例越小。1000×1000 只有約 **1.6%**。
-- **Q2**：每 phase 每個 thread 讀 2 個 float（8 B），做 TW 次 FMA（2·TW FLOPs）→ **AI ≈ TW/4**：TW=8 → 2、16 → 4、32 → 8（naive 是 0.25）。TW 最大 32（1024 threads/block）。
-
-## Programming 1：Control Divergence
-- `branchKernel`：if/else 兩條路（FMA loop vs sqrtf loop）。
-- `nestedBranchKernel`：一個 warp 分成 8、4、4、16 lanes 四組。
-- Mode 0 用 **warp index** 當分支條件 → 整個 warp 走同一條路；Mode 1 用 **thread index** → warp 內分岔。兩種 mode 每條路的 thread 總數相同。
-- Grid：4,194,304 threads = 16,384 blocks × 256（約 102 waves），每條路 64 次迴圈。
-
-| NCU 指標 | Single 無 div | Single div | Nested 無 div | Nested div |
-|---|---|---|---|---|
-| Duration (µs) | 343.97 | 606.14 (**+76%**) | 472.29 | 1380.45 (**+192%**) |
-| Achieved occupancy | 78.21% | 94.64% | 74.33% | 96.63% |
-| Active threads / warp | 32 | **16.32** | 32 | **9.64** |
+| Duration (µs) | 343.97 | 606.14 (+76%) | 472.29 | 1,380.45 (+192%) |
+| Achieved occupancy (%) | 78.21 | 94.64 | 74.33 | 96.63 |
+| **Avg. active threads / warp** | 32.00 | **16.32** | 32.00 | **9.64** |
+| Avg. not-predicated-off threads / warp | 31.63 | 16.14 | 31.68 | 9.55 |
 | Divergent branch targets | 0 | 131,072 | 0 | 393,216 |
-| Executed instructions | 63.1M | 123.7M (+96%) | 81.5M | 270.4M (+232%) |
+| Compute (SM) throughput (%) | 73.71 | 82.01 | 72.04 | 78.72 |
+| Executed instructions | 63.1 M | 123.7 M | 81.5 M | 270.4 M |
 
-**NCU 怎麼看出 divergence**
-- **Occupancy 看不出來**：divergent 版的 achieved occupancy 反而比較高（warp 留在 SM 比較久，只是有用的工作變少）。
-- **Warp State Statistics**：**average active threads per warp** 從 32 掉到 16.32 / 9.64，最明顯。
-- **Source Counters**：divergent branch targets 從 0 變成 131,072 / 393,216。
-- 時間和指令數都上升，因為 warp 要依序執行每一條路。
+**Q:** How do the NCU metrics show divergence?
+**Ans:**
+- **Occupancy does not show it**: theoretical occupancy is 100% in every run, and achieved occupancy is actually *higher* with divergence (divergent warps stay resident longer while doing less useful work).
+- **Warp State Statistics** show it clearly: active threads per warp 32 → 16.32 (single) and → 9.64 (nested); not-predicated-off threads fall the same way. Source counters report divergent branch targets (0 in the baselines).
+- Speed of Light / instructions: duration +76% / +192%, warp instructions +96% / +232% (warps issue every path). SM throughput rises (73.7 → 82.0%) while memory throughput drops (36.9 → 20.3%): busier, not more useful.
 
-## Programming 2：MMULT 各版本
-- CPU reference（i-k-j、double 累加）、v0 naive、**v1 tiled `template<int TW>`**。
-- Tiled 支援**長方形矩陣**（J×K · K×L）與不是 TW 倍數的大小：
-  - 共 ceil(K/TW) 個 phase；超出範圍的 input **載入 0**。
-  - 兩個 `__syncthreads()` 都放在 if **外面**。
-  - 只有 `Row < J && Col < L` 的 thread 寫 output。
+## Programming: MMULT Variants
+- CPU reference: serial i-k-j loop with double accumulation. v0 naive: one thread per output, all global memory.
+- Tiled kernel for any shape (P: J × L, M: J × K, N: K × L) and tile sizes that don't divide the dimensions:
+```cuda
+__global__ void mmultTiled(const float* M, const float* N, float* P, int J, int K, int L) {
+    __shared__ float ds_M[TW][TW];
+    __shared__ float ds_N[TW][TW];
+    int tx = threadIdx.x, ty = threadIdx.y;
+    int Row = blockIdx.y * TW + ty, Col = blockIdx.x * TW + tx;
+    float Pvalue = 0.0f;
+    for (int p = 0; p < (K + TW - 1) / TW; ++p) {
+        int mCol = p * TW + tx, nRow = p * TW + ty;
+        ds_M[ty][tx] = (Row < J && mCol < K) ? M[Row * K + mCol] : 0.0f;   // zero-fill outside
+        ds_N[ty][tx] = (nRow < K && Col < L) ? N[nRow * L + Col] : 0.0f;
+        __syncthreads();                       // barriers stay OUTSIDE the bounds checks
+        for (int i = 0; i < TW; ++i) Pvalue += ds_M[ty][i] * ds_N[i][tx];
+        __syncthreads();
+    }
+    if (Row < J && Col < L) P[Row * L + Col] = Pvalue;    // only valid threads store
+}
+```
+**Q:** Maximum single-element absolute error fraction |Pcpu − Pgpu| / Pcpu?
 
-**驗證**（max |Pcpu − Pgpu| / Pcpu，tolerance 1e-3）
-| P 大小, K | CPU vs naive | CPU vs tiled | naive vs tiled |
+| P size, K | CPU vs naive | CPU vs tiled | naive vs tiled |
 |---|---|---|---|
-| 100×100, 100 | 5.50e-07 | 5.50e-07 | 0 |
-| 1000×1000, 1000 | 2.02e-06 | 2.02e-06 | 0 |
-| 2000×3000, 2500 | 4.04e-06 | 4.04e-06 | 0 |
-- ⚠️ 助教回饋：之後要用 lecture 的 **combined tolerance**：`|cpu − gpu| ≤ max(aTol, rTol × max(|cpu|, |gpu|))`（FP32：rTol = 1e-5、aTol = 1e-6）。HW3 這種只看相對誤差的寫法這次不扣分，HW4 起會扣。
+| 100 × 100, k = 100 | 5.50e-7 | 5.50e-7 | 0 |
+| 1000 × 1000, k = 1000 | 2.02e-6 | 2.02e-6 | 0 |
+| 2000 × 3000, k = 2500 | 4.04e-6 | 4.04e-6 | 0 |
+- All pass at tolerance 1e-3; error grows with K (longer sums); the two GPU kernels match exactly.
 
-**Occupancy 與 block size（T4）**
-| Block | Threads / warps | Blocks/SM | Limiter | Theor. occ. | Theor. AI |
+## Programming: TILE_WIDTH and Block-Size Sweep
+Registers (52 naive, 37–42 tiled) never limit occupancy on the T4 (limit for full occupancy = 64).
+
+| Block (TW) | Threads / warps | Blocks / SM | Limiter | Theor. occupancy | Theor. AI |
 |---|---|---|---|---|---|
-| 8×8 | 64 / 2 | 16 | block slots | 100% | 2 |
-| 12×12 | 144 / 5 | 6 | warp slots | 93.75% | 3 |
-| 16×16 | 256 / 8 | 4 | threads | 100% | 4 |
-| 32×32 | 1024 / 32 | 1 | threads | 100% | 8 |
-- naive 52 regs/thread、tiled 37–42 → register 不是限制（滿載上限 64）。
+| 8 × 8 | 64 / 2 | 16 | block slots | 100% | 2 |
+| 12 × 12 | 144 / 5 (4.5 used) | 6 | warp slots | 93.75% | 3 |
+| 16 × 16 | 256 / 8 | 4 | threads | 100% | 4 |
+| 32 × 32 | 1024 / 32 | 1 | threads | 100% | 8 |
 
-**主要結果**
-| 大小 | 最快 | 時間 | GFLOP/s |
+P 2000 × 3000, k = 2500 (ms):
+| Kernel | Block | Duration | GFLOP/s | AI | Achieved occ. % |
+|---|---|---|---|---|---|
+| naive | 8 × 8 | 107.28 | 280 | 1.11 | ≈ 100 |
+| naive | 16 × 16 | 56.50 | 531 | 4.21 | 99.3 |
+| naive | 32 × 32 | 41.22 | 728 | 9.78 | 98.9 |
+| tiled | 8 × 8 | 61.29 | 489 | 2.11 | ≈ 100 |
+| tiled | 16 × 16 | 33.46 | 897 | 4.34 | 99.8 |
+| **tiled** | **32 × 32** | **30.73** | **976** | **9.95** | 100.0 |
+- P 1000 × 1000: tiled 32 × 32 fastest (2.091 ms, 956 GFLOP/s). P 100 × 100: tiled 16 × 16 fastest (6.98 µs); tiled 32 × 32 slowest (11.07 µs) despite 99.5% occupancy.
+- NCU draws the roofs from the measured SM clock (1.09–1.48 GHz on this VM) → FP32 peak 5.3–7.6 TFLOP/s, DRAM ~321–340 GB/s, ridge 16–24 FLOP/B.
+
+**Q:** Which configurations are best (AI, throughput, duration, occupancy)? Is anything compute-bound?
+**Ans:**
+- Highest AI: tiled 32 × 32 (100² and 2000 × 3000); naive 8 × 8 at 1000² (an L2 effect).
+- Highest useful throughput and fastest: tiled 16 × 16 (100²), **tiled 32 × 32** (1000², 2000 × 3000; 1.34× the best naive). SM % is highest for naive kernels, which are busier with more instructions, not more useful.
+- Highest occupancy: tiled 32 × 32 everywhere (99.5–100%).
+- **Nothing is compute-bound.** A few 1000² runs sit right of the ridge because of high L2 hit rates; the largest case stays below the ridge (976 GFLOP/s at 9.95 FLOP/B); the 8 × 8 kernels there reach 72–76% DRAM throughput.
+
+**Q:** Do results vary with matrix size?
+**Ans:** Yes. At 100² the grid is under one wave (7–11 µs for everything; 24–31% achieved occupancy for 8²–16² blocks); tiled 32 × 32 has only 16 blocks for 40 SMs and padding doubles the arithmetic. At 1000², L2 hit rates of 78–98% inflate the measured DRAM AI. At 2000 × 3000, tiled 32 × 32 moves ~3.1 GB from DRAM vs ~27 GB for naive 8 × 8. The 12 × 12 block wastes half of its fifth warp.
+
+## Programming: `--fmad=false`
+Tiled 32 × 32, P 2000 × 3000:
+
+| Metric | fmad = true | fmad = false | Change |
 |---|---|---|---|
-| 100×100 | tiled 16×16 | 6.98 µs | 287 |
-| 1000×1000 | tiled 32×32 | 2.091 ms | 956 |
-| 2000×3000, K=2500 | tiled 32×32 | **30.73 ms** | **976**（比最好的 naive 快 1.34×） |
-- **100×100**：grid 不到一個 wave，每個 kernel 都 7–11 µs。8×8~16×16 的 achieved occupancy 只有 24–31%；tiled 32×32 雖然 99.5% 卻最慢（只有 16 個 block 分給 40 個 SM，padding 讓運算量變成約 2.1 倍）。
-- **1000×1000**：L2 hit rate 78–98%，有幾個點的 DRAM AI 落在 ridge 右邊，但都沒接近 compute roof。
-- **2000×3000**：tiled 32×32 只需約 3.1 GB DRAM 流量，naive 8×8 約 27 GB。
-- **沒有任何 kernel 是 compute-bound**；NCU roofline 用實測 SM clock（1.09–1.48 GHz）→ ridge 約 16–24。
+| Duration (ms) | 30.73 | 30.84 | +0.3% |
+| AI (FLOP/B) | 9.95 | 9.94 | ≈ 0 |
+| SM throughput % | 72.5 | 71.2 | −1.3 pt |
+| Executed instructions | 1.459 G | 1.938 G | **+33%** |
 
-**`--fmad=false`**（2000×3000、tiled 32×32）
-- FFMA → FMUL + FADD：時間 30.73 → 30.84 ms（**+0.3%**），GFLOP/s 976 → 973，指令數 **+33%**，AI 不變。
+**Q:** Did performance change, and how does splitting FMA affect AI?
+**Ans:** Only slightly (976 → 973 GFLOP/s): the kernel is limited by memory, not by issue slots. **AI does not change**: an FFMA counts as 2 FLOPs, the same as a separate MUL + ADD, and DRAM traffic is unchanged. Only instructions per byte rise.
 
-## 踩過的坑
-- **LNK2005 main 重複定義**：VS 範本的 `kernel.cu` 沒移除 → 移除後 Rebuild。
-- **NCU LaunchFailed**（mm2000_32 tiled）：instrumented pass 跑太久觸發 TDR → 加 `-f` 重跑，或用較少的 `--section`。
-- 匯出 CSV：`ncu -i file.ncu-repz --page raw --csv > file.csv`（副檔名要寫對）。
-- Roofline 截圖要加 baseline 才能比較；NCU 要用**系統管理員**身分執行。
+## Additional Questions
+**Q:** Would transposing N (so both inputs are row-major in the reduction direction) be worth it?
+**Ans:** No. N is already read coalesced (neighbouring threads → neighbouring columns) and M is a broadcast per warp. After a transpose the naive kernel would read N with stride K (uncoalesced), the tiled loads are already coalesced, and the transpose itself costs an extra pass (8·K·L bytes) and a second buffer.
+
+**Q:** Does TILE_WIDTH = 32 (1,024 threads per block) guarantee the highest occupancy?
+**Ans:** No. 8 × 8 and 16 × 16 blocks also fill all 32 warp slots with several resident blocks. And occupancy ≠ speed: at 100², tiled 32 × 32 reached 99.5% occupancy in 11.07 µs, while tiled 16 × 16 took 6.98 µs at 30.9%.

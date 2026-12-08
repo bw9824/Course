@@ -1,21 +1,15 @@
-# Week 4 - Occupancy, General Tiled MMULT, Warp Scheduling & Divergence, Nsight Compute
+# Week 4 – Occupancy, General Tiled MMULT, Warp Scheduling & Divergence, Nsight Compute
 
-## Big Picture
-- **Occupancy** = active warps on an SM / max warps per SM. It is the **minimum** over four limiters: **warp slots, block slots, registers, shared memory**. Compute it, don't guess it.
-- Two keys to GPU performance: (1) **lots of eligible warps** to hide latency (high occupancy, low divergence); (2) **efficient use of the memory hierarchy** (Lecture 5+).
-- Tiled MMULT generalized to **any rectangular size**: test bounds when **loading** (write 0 if outside) and separately when **storing** P. `__syncthreads()` must stay **outside** the `if`.
-- **Control divergence**: threads of one warp take different paths → paths run **one after another** with inactive lanes masked off. Caused by conditions on `threadIdx`, not on `blockIdx`.
-- Boundary-check divergence in MMULT is an **edge effect**: ~12.8% of warp-phases for 100×100, much less for big matrices → never skip the checks.
-- **Nsight Compute (NCU) GUI**: Summary (auto-detected problems) → Details (Speed of Light, roofline, occupancy, warp stats) → Source (SASS per line). **Baselines** compare kernels side by side.
+> **Lecture 4 (Tue Oct 27, 2026).** Occupancy (what limits active warps per SM), tiled MMULT for arbitrary sizes, warp scheduling and control divergence, and the Nsight Compute GUI. HW3 practices all four.
+>
+> **Logistics**
+> - HW2 due 10/27; **HW3 due Fri 11/6, 11:59 PM** (homeworks moving to Fridays).
+> - **7 late days**; a weekend (Sat+Sun) counts as **1**. Not usable for the final project presentation or final report. Each unused day = **+0.5 pt** extra credit.
+> - **Pop quizzes**: 3 questions, ~10 min, extra credit only (up to 2 pts each). Base grade = 4 homeworks + final project.
 
 ---
 
-## 1. Logistics
-- HW2 due 10/27; **HW3 due Fri 11/6, 11:59 PM** (homeworks moving to Fridays).
-- **7 late days**; a weekend (Sat+Sun) counts as **1**. Not usable for the final project presentation or final report. Each unused day = **+0.5 pt** extra credit.
-- **Pop quizzes**: 3 questions, ~10 min, extra credit only (up to 2 pts each). Base grade = 4 homeworks + final project.
-
-## 2. Occupancy and SM Resources
+## 1. Occupancy and SM Resources
 ```
 Occupancy = active warps assigned to SM / max warps per SM
 ```
@@ -39,7 +33,7 @@ SM resources that can limit it: **registers**, **shared memory**, **thread-block
 | Registers / thread (max) | 255 | 255 |
 | Shared memory / SM | 228 KB | 64 KB |
 
-## 3. Launch Configuration: Rules of Thumb
+## 2. Launch Configuration: Rules of Thumb
 - Match grid/block **dimensionality** to the problem (1D data → 1D grid, images → 2D, volumes → 3D).
 - **≥ 128 threads per block** → at least one warp per SMSP.
 - Block size a **multiple of 32**, preferably a power of 2.
@@ -62,7 +56,7 @@ SM resources that can limit it: **registers**, **shared memory**, **thread-block
 - **NCU Occupancy Calculator** (replaces the old Excel sheet): Start Activity → Occupancy Calculator → pick CC → sliders for threads/block, registers/thread, smem/block → shows active warps and the **limiter**; graph view shows occupancy vs each parameter.
 - Register usage: `cuobjdump -res-usage app.exe`, or nvcc `-Xptxas -v` / `--resource-usage` (shows registers, smem, spilled "local" bytes, constant memory).
 
-## 4. Tiled MMULT for Arbitrary Sizes
+## 3. Tiled MMULT for Arbitrary Sizes
 Previous tiled kernel only worked for square matrices with `Width % TILE_WIDTH == 0`. Padding the matrices works but wastes memory and transfer time.
 
 **What goes wrong (3×3 matrices, 2×2 tiles)**
@@ -102,7 +96,7 @@ if (Row < Width && Col < Width)
 - ⚠️ A `__syncthreads()` inside a divergent `if` → threads that skip it never arrive → **deadlock**.
 - **Rectangular** P = M·N with M: J×K, N: K×L, P: J×L. Replace `Width` by **J** (rows of M/P), **K** (inner dimension: cols of M, rows of N), **L** (cols of N/P). Number of phases = `ceil(K / TILE_WIDTH)`. Tile stays square; TILE_WIDTH is a tuning knob. (HW3 implements this.)
 
-## 5. Warp Scheduling
+## 4. Warp Scheduling
 **Launch → SMs → warps**
 - `kernel<<<256, 256>>>` = 65,536 threads. The **work distributor** places blocks on SMs while resources allow; blocks run in **any order** and stay on their SM until done.
 - A 256-thread block = 8 warps → W0, W4 on SMSP0; W1, W5 on SMSP1; …
@@ -140,12 +134,12 @@ active warps = issue rate × cycles per issued instruction
 - Blocks/SM = min(warp slots ÷ warps/block, block slots, regs ÷ regs/block, smem ÷ smem/block).
 - The last partial wave (**tail**) hurts when there are **few waves**: A100 example — 13 waves → 97% efficient; 2 waves → only **59%**. More waves → tail becomes negligible (same idea as Gustafson).
 
-## 6. Warps in Multi-Dimensional Blocks
+## 5. Warps in Multi-Dimensional Blocks
 - Block is **linearized row-major** (x fastest, then y, then z), then cut into warps of 32 consecutive threads. A 16×16 block → each warp = **2 rows**.
 - Partition scheme is consistent across devices, but warp size could change.
 - **Never rely on execution order** within/between warps → use `__syncthreads()` or `__syncwarp()`.
 
-## 7. SIMT and Control Divergence
+## 6. SIMT and Control Divergence
 - One control unit per SMSP drives all lanes → all 32 threads execute the **same instruction**. Efficient only if all threads take the same `if` decision and the same loop trip count.
 - Implemented with **predicate / active-mask bits** per instruction: every lane executes, results of inactive lanes are **discarded**.
 - **Divergence**: different paths are **serialized** (path A with some lanes masked, then path B), then the warp **reconverges**. N paths ≈ N× time. Nested branches → more paths.
@@ -156,7 +150,7 @@ active warps = issue rate × cycles per issued instruction
 | `if (blockIdx.x > 2)` | No | decision granularity = whole block → all warps uniform |
 | `for (i < counts[tid])` | **Yes** (loop-induced) | lanes finish at different iterations; the longest lane sets the time |
 
-## 8. MMULT Divergence Analysis (M tiles)
+## 7. MMULT Divergence Analysis (M tiles)
 Setup: 100×100 matrices, TILE_WIDTH = 16 → 8 warps per block, **7 phases** (ceil(100/16)), **7×7 = 49 blocks**.
 
 | | Blocks | Warp-phases | Divergent | Why |
@@ -169,7 +163,7 @@ Setup: 100×100 matrices, TILE_WIDTH = 16 → 8 warps per block, **7 phases** (c
 - For 1000×1000 the edge fraction drops by ~an order of magnitude → negligible. Boundary checks are cheap insurance; "lots of `if`s" ≠ "lots of divergence".
 - N-tile analysis = **HW3**. Patterns with inherent divergence (e.g. reduction) come in Lectures 6–10.
 
-## 9. Nsight Compute (NCU)
+## 8. Nsight Compute (NCU)
 - **How it works**: an **injection layer** sits between CUDA runtime and driver, reads GPU **hardware counters**, and **replays** each kernel many passes (e.g. 45) — restoring memory, flushing caches, locking clocks between passes → reproducible results.
 - Hierarchy: **sets** (`ncu --list-sets`: basic 229, detailed 1150, full 9059, roofline 6783 metrics) → **sections** (`--list-sections`: Speed of Light, Roofline, Occupancy, Compute/Memory Workload, Scheduler/Warp State/Instruction/Launch Stats, Source Counters) → **metrics**.
 - **Setup**: run NCU **as Administrator**; build **Release**, with `-lineinfo` (source correlation) and `-Xptxas -v`; no `printf`s. Start Activity → Profile → app + command-line args → output file (`name_%i` auto-numbers) → metric set (e.g. full) → Launch. Skip the warm-up launch if there is one.
@@ -188,3 +182,13 @@ Setup: 100×100 matrices, TILE_WIDTH = 16 → 8 warps per block, **7 phases** (c
 - SASS view: `S2R` reads special registers (`SR_CTAID` = blockIdx, `SR_TID` = threadIdx), `IMAD` computes the global index, `LDG` loads global memory.
 
 > 💡 For HW3: divergence shows up as lower **Avg. Active Threads / Not-Predicated-Off Threads per Warp** (Warp State Stats) and `smsp__thread_inst_executed_per_inst_executed` < 32; compare runs with/without divergence using **baselines**.
+
+---
+
+## 9. Takeaways
+- **Occupancy** = active warps on an SM / max warps per SM. It is the **minimum** over four limiters: **warp slots, block slots, registers, shared memory**. Compute it, don't guess it.
+- Two keys to GPU performance: (1) **lots of eligible warps** to hide latency (high occupancy, low divergence); (2) **efficient use of the memory hierarchy** (Lecture 5+).
+- Tiled MMULT generalized to **any rectangular size**: test bounds when **loading** (write 0 if outside) and separately when **storing** P. `__syncthreads()` must stay **outside** the `if`.
+- **Control divergence**: threads of one warp take different paths → paths run **one after another** with inactive lanes masked off. Caused by conditions on `threadIdx`, not on `blockIdx`.
+- Boundary-check divergence in MMULT is an **edge effect**: ~12.8% of warp-phases for 100×100, much less for big matrices → never skip the checks.
+- **Nsight Compute (NCU) GUI**: Summary (auto-detected problems) → Details (Speed of Light, roofline, occupancy, warp stats) → Source (SASS per line). **Baselines** compare kernels side by side.

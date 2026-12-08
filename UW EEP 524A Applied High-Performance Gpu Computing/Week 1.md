@@ -1,11 +1,6 @@
-# Week 1 - Intro to GPU Computing and CUDA
+# Week 1 – Intro to GPU Computing and CUDA
 
-## Big Picture
-- GPUs started as **graphics chips**: vertices and pixels can be processed **independently** → massive parallel hardware → later reused for general compute (**GPGPU**) → NVIDIA made it official with **CUDA** (2006–07).
-- Single-core speedups have hit three walls (**power, memory, ILP**) → more performance now requires **explicit parallel programming**.
-- The key requirement for parallelism is **independence**. Vector add `C[i] = A[i] + B[i]` is the perfect example.
-- CUDA model: write **one scalar kernel function**; the GPU runs a copy on thousands of threads. Each thread uses `threadIdx` / `blockIdx` / `blockDim` to find **which element it owns**.
-- Course focus: the low-level **GPU compute layer** (CUDA, GPU architecture, debugging, profiling, optimization) on a **single GPU** (NVIDIA Tesla **T4**, Turing, CC 7.5).
+> **Lecture 1 (Tue Oct 6, 2026).** Course overview and the first pass over the whole stack: why GPUs became general-purpose processors, why single-core speedups stopped (the three walls), the GPU hardware hierarchy, and the CUDA basics needed for HW0/HW1 (grid → block → thread indexing, the host program recipe, error checking, nvcc compilation).
 
 ---
 
@@ -230,3 +225,12 @@ nvcc example.cu -gencode=arch=compute_80,code=[compute_80,sm_86,sm_89]
 ## 16. Homework 0 (practice, not graded)
 - Log into the VDE, build and run a CUDA Runtime project, **query device properties** (`cudaGetDeviceProperties`: name, CC major/minor, SM count, warp size, max threads per block…).
 - Purpose: self-check that you have the prerequisites (C/C++, Visual Studio, debugging).
+
+---
+
+## 17. Takeaways
+- GPUs started as **graphics chips**: vertices and pixels can be processed **independently** → massive parallel hardware → later reused for general compute (**GPGPU**) → NVIDIA made it official with **CUDA** (2006–07).
+- Single-core speedups have hit three walls (**power, memory, ILP**) → more performance now requires **explicit parallel programming**.
+- The key requirement for parallelism is **independence**. Vector add `C[i] = A[i] + B[i]` is the perfect example.
+- CUDA model: write **one scalar kernel function**; the GPU runs a copy on thousands of threads. Each thread uses `threadIdx` / `blockIdx` / `blockDim` to find **which element it owns**.
+- Course focus: the low-level **GPU compute layer** (CUDA, GPU architecture, debugging, profiling, optimization) on a **single GPU** (NVIDIA Tesla **T4**, Turing, CC 7.5).

@@ -1,189 +1,118 @@
-# HW 1
-## Problem 1: 一個 thread 算 1 個 output 元素
+> **Context.** HW1 (due Tue Oct 20, 2026, 5:59 PM) practices the Week 1–2 material: thread → data index mapping, explicit host/device memory management, 1-D/2-D/3-D execution configurations, bounds checking, the `checkCuda` error macro, and CPU-vs-GPU result verification with a tolerance.
 
-共同設定
-- `blockDim.x = 2`(每個 block 有 2 個 thread)
+---
 
-**答案: A** `i = blockIdx.x * blockDim.x + threadIdx.x`
+## Problem 1
+**Q:** If we need to use each thread to calculate one output element of a vector addition, what would be the expression for mapping the thread/block indices to the data index?
+A. `i=blockIdx.x*blockDim.x + threadIdx.x;` B. `i=threadIdx.x + threadIdx.y;` C. `i=blockIdx.x * threadIdx.x;` D. `i=blockIdx.x + threadIdx.x;`
 
-| | Thread 0 | Thread 1 |
-|---|---|---|
-| block 0 | i = 0×2+0 = 0 → **[0]** | i = 0×2+1 = 1 → **[1]** |
-| block 1 | i = 1×2+0 = 2 → **[2]** | i = 1×2+1 = 3 → **[3]** |
-| block 2 | i = 2×2+0 = 4 → **[4]** | i = 2×2+1 = 5 → **[5]** |
-| block 3 | i = 3×2+0 = 6 → **[6]** | i = 3×2+1 = 7 → **[7]** |
+**Ans: A** `i = blockIdx.x * blockDim.x + threadIdx.x`
+- Block b starts at b·blockDim.x; add threadIdx.x for the offset inside the block → every thread gets a unique, consecutive index.
+- B uses threadIdx.y (meaningless for a 1-D launch); C gives 0 for every thread of block 0; D gives duplicate indices across blocks.
 
-block 起點 = `blockIdx.x * blockDim.x`(前面有幾個 block × 每個 block 的大小),再加 block 內偏移 `threadIdx.x`。每個 thread 得到唯一、連續、不重複的編號。
+Example with `blockDim.x = 2`:
 
-## Problem 2: 一個 thread 算 2 個 (adjacent) output 元素
+|         | Thread 0       | Thread 1       |
+| ------- | -------------- | -------------- |
+| block 0 | 0×2+0 = **0**  | 0×2+1 = **1**  |
+| block 1 | 1×2+0 = **2**  | 1×2+1 = **3**  |
+| block 2 | 2×2+0 = **4**  | 2×2+1 = **5**  |
+| block 3 | 3×2+0 = **6**  | 3×2+1 = **7**  |
 
-**答案:D** `i = (blockIdx.x * blockDim.x + threadIdx.x) * 2`
+## Problem 2
+**Q:** We want to use each thread to calculate two **adjacent** output elements of a vector addition. Variable i is the index of the first element processed by a thread. What is the mapping?
+A. `i=blockIdx.x*threadIdx.x*2` B. `i=blockIdx.x*blockDim.x + threadIdx.x +2;` C. `i=blockIdx.x*blockDim.x*2 + threadIdx.x` D. `i=(blockIdx.x*blockDim.x + threadIdx.x)*2`
 
-| | Thread 0 | Thread 1 |
-|---|---|---|
-| block 0 | i = (0×2+0)×2 = 0 → **[0, 1]** | i = (0×2+1)×2 = 2 → **[2, 3]** |
-| block 1 | i = (1×2+0)×2 = 4 → **[4, 5]** | i = (1×2+1)×2 = 6 → **[6, 7]** |
-| block 2 | i = (2×2+0)×2 = 8 → **[8, 9]** | i = (2×2+1)×2 = 10 → **[10, 11]** |
-| block 3 | i = (3×2+0)×2 = 12 → **[12, 13]** | i = (3×2+1)×2 = 14 → **[14, 15]** |
+**Ans: D** `i = (blockIdx.x * blockDim.x + threadIdx.x) * 2`
+- Let g = global thread ID. Each thread owns 2 elements, so thread g handles **2g** and **2g + 1**.
 
+|         | Thread 0          | Thread 1            |
+| ------- | ----------------- | ------------------- |
+| block 0 | (0×2+0)×2 = **[0, 1]**   | (0×2+1)×2 = **[2, 3]**     |
+| block 1 | (1×2+0)×2 = **[4, 5]**   | (1×2+1)×2 = **[6, 7]**     |
+| block 2 | (2×2+0)×2 = **[8, 9]**   | (2×2+1)×2 = **[10, 11]**   |
+| block 3 | (3×2+0)×2 = **[12, 13]** | (3×2+1)×2 = **[14, 15]**   |
+
+## Problem 3
+**Q:** Each thread calculates two output elements. Each block processes 2·blockDim.x consecutive elements that form **two sections**: all threads first process one element of section 1, then all move to section 2. What is the index i of a thread's first element?
+A. `i=blockIdx.x*blockDim.x*2 + threadIdx.x` B. `i=blockIdx.x*threadIdx.x*2` C. `i=(blockIdx.x*blockDim.x + threadIdx.x)*2` D. `i=blockIdx.x*blockDim.x + threadIdx.x +2;`
+
+**Ans: A** `i = blockIdx.x * blockDim.x * 2 + threadIdx.x`
+- Block b starts at b·2·blockDim.x; the thread handles **i** (section 1) and **i + blockDim.x** (section 2).
 ```
-資料:  [0 1] [2 3] | [4 5] [6 7] | [8 9] [10 11] | [12 13] [14 15]
-         T0    T1  |   T0    T1  |   T0     T1   |   T0      T1
-        ← block 0 →  ← block 1 →   ← block 2 →     ← block 3 →
+block 0: [0 1 | 2 3]      block 1: [4 5 | 6 7]  ...
+pass 1 (first element of each thread):  0 1 | 4 5 | 8 9  | 12 13
+pass 2 (second element):                2 3 | 6 7 | 10 11 | 14 15
+```
+> 💡 This is the layout that stays **coalesced**: in each pass consecutive threads touch consecutive elements (Week 5). Problem 2's layout makes each warp access a stride-2 pattern.
+
+## Problem 4
+**Q:** Vector length 8000, one output per thread, block size 1024, minimal number of blocks. How many threads are in the grid? A. 8192 B. 8200 C. 8000 D. 8196
+
+**Ans: A. 8192**
+```
+blocks  = ceil(8000 / 1024) = ceil(7.8125) = 8
+threads = 8 × 1024 = 8192   → 192 extra threads → the kernel needs if (i < N)
 ```
 
-**為什麼對:** 括號內是 global thread ID(g)。每個 thread 佔 2 格,所以第 g 個 thread 的起點是 `g * 2`,處理 `[2g]` 和 `[2g+1]`。不重複、不遺漏。
+## Programming: Error Checking
+- `checkCuda()` macro from Lecture 1 in its own header (`check_Cuda_Status.h`), `#include`d in `kernel.cu`, wrapped around every call that returns `cudaError_t`; `cudaGetLastError()` after each launch, `cudaDeviceSynchronize()` to catch execution errors.
+- Every host `malloc()` is paired with a `free()`, every `cudaMalloc()` with a `cudaFree()`.
 
-## Problem 3: 一個 thread 算 2 個 output 元素(two sections, first process a section, each processing one element)
-
-**答案:A** `i = blockIdx.x * blockDim.x * 2 + threadIdx.x`
-
-每個 block 負責連續 `2 * blockDim.x` 格,分成兩段。所有 thread 先各做第 1 段的一格,再各做第 2 段的一格。負責 `i` 和 `i + blockDim.x`。
-
-| | Thread 0 | Thread 1 |
-|---|---|---|
-| block 0 | i = 0×2×2+0 = 0 → **[0, 2]** | i = 0×2×2+1 = 1 → **[1, 3]** |
-| block 1 | i = 1×2×2+0 = 4 → **[4, 6]** | i = 1×2×2+1 = 5 → **[5, 7]** |
-| block 2 | i = 2×2×2+0 = 8 → **[8, 10]** | i = 2×2×2+1 = 9 → **[9, 11]** |
-| block 3 | i = 3×2×2+0 = 12 → **[12, 14]** | i = 3×2×2+1 = 13 → **[13, 15]** |
-
-```
-block 0: [0 1 | 2 3]      block 1: [4 5 | 6 7]
-block 2: [8 9 | 10 11]    block 3: [12 13 | 14 15]
-          第1段 第2段
-
-第 1 趟(每個 thread 的第一格):  0 1 | 4 5 | 8 9 | 12 13
-第 2 趟(每個 thread 的第二格):  2 3 | 6 7 | 10 11 | 14 15
-```
-## Programming Exercises
-
-|     |                          |                                                        |
-| --- | ------------------------ | ------------------------------------------------------ |
-|     | 陣列大小                     | `arraySize` 固定為 5，運算量太小                                |
-|     | 陣列宣告方式                   | `a`、`b` 靜態宣告並初始化，不適合真實的大規模資料，也沒用到 host 端動態配置           |
-|     | Kernel 啟動設定              | `addKernel<<<1, size>>>`：只有 1 個 block、5 個 thread，平行度很低 |
-|     | `malloc()` / `free()` 配對 | 每個 `malloc()` 都要有對應的 `free()`，資料不再使用時釋放，避免 memory leak |
-|     |                          |                                                        |
-
+## Programming: printf Kernel
 ```cuda
-#include "cuda_runtime.h"
-#include "device_launch_parameters.h"
-
-#include <stdio.h>
-
-cudaError_t addWithCuda(int *c, const int *a, const int *b, unsigned int size);
-
-__global__ void addKernel(int *c, const int *a, const int *b)
-{
-    int i = threadIdx.x;
-    c[i] = a[i] + b[i];
+__global__ void printfKernel() {
+    int tid = threadIdx.x, bid = blockIdx.x;
+    int gtid = bid * blockDim.x + tid;            // globally unique thread ID
+    printf("tid=%d bid=%d gtid=%d\n", tid, bid, gtid);
 }
+// tested with <<<1,32>>>, <<<4,8>>>, <<<32,1>>>, 10 runs each
+```
+**Q (a):** Is the result consistent / predictable?
+**Ans:** The values are always correct (every (tid, bid, gtid) appears exactly once), but the **print order changes between runs**. Inside one block tid appears in order; the block order jumps around.
 
-int main()
-{
-    const int arraySize = 5;
-    const int a[arraySize] = { 1, 2, 3, 4, 5 };
-    const int b[arraySize] = { 10, 20, 30, 40, 50 };
-    int c[arraySize] = { 0 };
+**Q (b):** Do block and thread indices behave differently?
+**Ans:** Yes. Threads of one block run together in warps, so their output looks ordered. **Blocks are scheduled independently** onto the SMs, so their order is arbitrary; most visible with `<<<32,1>>>`.
 
-    // Add vectors in parallel.
-    cudaError_t cudaStatus = addWithCuda(c, a, b, arraySize);
-    if (cudaStatus != cudaSuccess) {
-        fprintf(stderr, "addWithCuda failed!");
-        return 1;
-    }
+**Q (c):** What does this imply for kernel computations?
+**Ans:** No execution order between threads or blocks can be assumed. Each thread must do independent work selected by its GTID and must not depend on another thread's or block's result.
 
-    printf("{1,2,3,4,5} + {10,20,30,40,50} = {%d,%d,%d,%d,%d}\n",
-        c[0], c[1], c[2], c[3], c[4]);
-
-    // cudaDeviceReset must be called before exiting in order for profiling and
-    // tracing tools such as Nsight and Visual Profiler to show complete traces.
-    cudaStatus = cudaDeviceReset();
-    if (cudaStatus != cudaSuccess) {
-        fprintf(stderr, "cudaDeviceReset failed!");
-        return 1;
-    }
-
-    return 0;
+## Programming: SAXPY, 2-D and 3-D Addition Kernels
+```cuda
+__global__ void saxpyKernel(int n, float a, const float* x, float* y) {
+    int i = blockIdx.x * blockDim.x + threadIdx.x;
+    if (i < n) y[i] = a * x[i] + y[i];                        // bounds check
 }
-
-// Helper function for using CUDA to add vectors in parallel.
-cudaError_t addWithCuda(int *c, const int *a, const int *b, unsigned int size)
-{
-    int *dev_a = 0;
-    int *dev_b = 0;
-    int *dev_c = 0;
-    cudaError_t cudaStatus;
-
-    // Choose which GPU to run on, change this on a multi-GPU system.
-    cudaStatus = cudaSetDevice(0);
-    if (cudaStatus != cudaSuccess) {
-        fprintf(stderr, "cudaSetDevice failed!  Do you have a CUDA-capable GPU installed?");
-        goto Error;
+__global__ void matAdd2D(const float* A, const float* B, float* C, int M, int N) {
+    int col = blockIdx.x * blockDim.x + threadIdx.x;
+    int row = blockIdx.y * blockDim.y + threadIdx.y;
+    if (row < M && col < N) {
+        size_t idx = (size_t)row * N + col;                   // row-major
+        C[idx] = A[idx] + B[idx];
     }
-
-    // Allocate GPU buffers for three vectors (two input, one output)    .
-    cudaStatus = cudaMalloc((void**)&dev_c, size * sizeof(int));
-    if (cudaStatus != cudaSuccess) {
-        fprintf(stderr, "cudaMalloc failed!");
-        goto Error;
+}
+__global__ void gridAdd3D(const float* A, const float* B, float* C, int M, int N, int P) {
+    int x = blockIdx.x * blockDim.x + threadIdx.x;
+    int y = blockIdx.y * blockDim.y + threadIdx.y;
+    int z = blockIdx.z * blockDim.z + threadIdx.z;
+    if (x < N && y < M && z < P) {
+        size_t idx = ((size_t)z * M + y) * N + x;
+        C[idx] = A[idx] + B[idx];
     }
-
-    cudaStatus = cudaMalloc((void**)&dev_a, size * sizeof(int));
-    if (cudaStatus != cudaSuccess) {
-        fprintf(stderr, "cudaMalloc failed!");
-        goto Error;
-    }
-
-    cudaStatus = cudaMalloc((void**)&dev_b, size * sizeof(int));
-    if (cudaStatus != cudaSuccess) {
-        fprintf(stderr, "cudaMalloc failed!");
-        goto Error;
-    }
-
-    // Copy input vectors from host memory to GPU buffers.
-    cudaStatus = cudaMemcpy(dev_a, a, size * sizeof(int), cudaMemcpyHostToDevice);
-    if (cudaStatus != cudaSuccess) {
-        fprintf(stderr, "cudaMemcpy failed!");
-        goto Error;
-    }
-
-    cudaStatus = cudaMemcpy(dev_b, b, size * sizeof(int), cudaMemcpyHostToDevice);
-    if (cudaStatus != cudaSuccess) {
-        fprintf(stderr, "cudaMemcpy failed!");
-        goto Error;
-    }
-
-    // Launch a kernel on the GPU with one thread for each element.
-    addKernel<<<1, size>>>(dev_c, dev_a, dev_b);
-
-    // Check for any errors launching the kernel
-    cudaStatus = cudaGetLastError();
-    if (cudaStatus != cudaSuccess) {
-        fprintf(stderr, "addKernel launch failed: %s\n", cudaGetErrorString(cudaStatus));
-        goto Error;
-    }
-
-    // cudaDeviceSynchronize waits for the kernel to finish, and returns
-    // any errors encountered during the launch.
-    cudaStatus = cudaDeviceSynchronize();
-    if (cudaStatus != cudaSuccess) {
-        fprintf(stderr, "cudaDeviceSynchronize returned error code %d after launching addKernel!\n", cudaStatus);
-        goto Error;
-    }
-
-    // Copy output vector from GPU buffer to host memory.
-    cudaStatus = cudaMemcpy(c, dev_c, size * sizeof(int), cudaMemcpyDeviceToHost);
-    if (cudaStatus != cudaSuccess) {
-        fprintf(stderr, "cudaMemcpy failed!");
-        goto Error;
-    }
-
-Error:
-    cudaFree(dev_c);
-    cudaFree(dev_a);
-    cudaFree(dev_b);
-
-    return cudaStatus;
 }
 ```
+| Kernel | Launch | Test cases |
+|---|---|---|
+| SAXPY | 1-D, ceil(N / block) blocks | N = 10, 1e3, 1e7 |
+| 2-D add | `dim3 block(16, 16)`, `grid(ceil(N/16), ceil(M/16))` | 4×4, 500×500, 3024×4032 |
+| 3-D add | `dim3 block(8, 8, 8)` (512 threads), grid = ceil per dimension | 3³, 100³, 1000³ (Release build) |
+- `size_t` for the linear index: 1000³ = 10⁹ elements is close to the 32-bit limit once multiplied out.
+
+## Programming: Host-Side Result Verification
+**Q:** At what tolerance value do verifications start to fail?
+**Ans:** Only SAXPY fails. It passes at tol = 1e-4 and starts to fail at **tol = 1e-5** (641,654 mismatches at N = 1e7); at tol = 0 there are 2,552,973 mismatches. Max difference = **1.526e-5 = 1 ULP** for floats between 128 and 256. The 2-D and 3-D kernels pass at every tolerance (maxAbsDiff = 0).
+
+**Q:** Which kernel shows the most severe disagreement, and why?
+**Ans:** **SAXPY.** The 2-D/3-D kernels do one correctly rounded add per element → CPU and GPU are bit-identical. SAXPY's `a*x + y` is fused by nvcc into one **FMA** (one rounding), while the CPU rounds after the multiply and again after the add → 1 ULP difference. Compiling with `--fmad=false` dropped the SAXPY mismatches to **0**.
+
+> 💡 This is why verification uses a tolerance instead of `==`: floating-point results depend on instruction choice and order, not only on the math.

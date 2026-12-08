@@ -4,6 +4,16 @@
 - RED: stay red until a car is waiting **and** the red interval is over (`C·T`) → GREEN, restart timer.
 - GREEN: stay green for one short interval (one car) → when `T`, back to RED, restart timer.
 - The red interval sets the metering rate (one car per red + green time).
+
+**Submitted answer (timer only, no car sensor):** input `In` = timer expired, label = input / light.
+
+| PS | In | NS | Light |
+|---|---|---|---|
+| S0 (red) | 0 | S0 | R |
+| S0 (red) | 1 | S1 | G |
+| S1 (green) | 0 | S1 | G |
+| S1 (green) | 1 | S0 | R |
+- The light just alternates red ↔ green each time the timer expires; adding the car sensor C (above) keeps the light red when no car is waiting.
 ![EEP535_ICTE4_P1_ramp_meter|550](Picture/EEP535_ICTE4_P1_ramp_meter.png)
 
 ## Problem 2

@@ -42,7 +42,6 @@ endmodule
 ## Problem 4
 **Q:** We have a circuit that hooks a positive-edge triggered DFF (from class) and a negative-edge triggered DFF to the same D input. The negative-edge triggered DFF responds only to the falling (negative) edge of the clock, the instant when the clock goes from true to false. Fill in the following timing diagram for this case. Assume that all gate delays are very tiny compared to the length of the clock period.
 ![EEP535_HW3_P4_timing_q|550](Picture/EEP535_HW3_P4_timing_q.png)
-Note: All machines must be Mealy machines, like we taught in class. That is, all outputs are given on the transitions (edges between states), not on the states.
 
 **Ans:**
 - posedge DFF: copies D **only at rising edges**, holds in between; negedge DFF: copies D **only at falling edges**.
@@ -51,6 +50,8 @@ Note: All machines must be Mealy machines, like we taught in class. That is, all
 ![EEP535_HW3_P4_ans|650](Picture/EEP535_HW3_P4_ans.png)
 
 ## Problem 5
+> Note (applies to Problems 5–8): All machines must be Mealy machines, like we taught in class. That is, all outputs are given on the transitions (edges between states), not on the states.
+
 **Q:** Design a string recognizer whose output will be true if the last four input values seen are "1100" or "1010", including the current one. For this circuit (a) draw the state diagram and (b) implement it with D flip-flops.
 
 **Ans:** States remember the useful suffix: start, `1`, `11`, `110`, `10`, `101`. Output 1 on input 0 from `110` or `101`.

@@ -65,7 +65,8 @@
 | Cout    | 0   | 0   | 0   | 1   | 0   | 1   | 1   | 1   |
 
 **Ans:** **No.**
-- When A = 0, B = 0, and Cin = 0, the equation outputs 0, but the truth table Cout = 0 (Cout' = 1, should be Cout = 1).
+- At A = B = Cin = 0 every term is 0, so the equation gives `MyCout' = 0` → `MyCout = 1`.
+- The truth table says Cout = 0 there (so Cout' should be 1) → the equation is wrong for this row.
 
 ## Problem 7
 **Q:** Simplify the following Boolean equation: `AB + AC + A'B`

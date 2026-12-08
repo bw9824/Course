@@ -37,6 +37,7 @@ F = [(A'+B)(A'+B+C')] · [(A+B')(A+B'+C)]      regroup (commutative)
 **Q:** 2-bit input → 3-bit output: 00 → 001, 01 → 011, 10 → 110, 11 → 101. Only muxes, decoders and encoders (enable provided).
 
 **Ans:** Output equations (X1 X0 = input, Y2 Y1 Y0 = output): `Y2 = X1`, `Y1 = X1 ⊕ X0`, `Y0 = X1' + X0`.
+- Answer sheet naming: the **first** input digit is called X0 and the first output digit Y0 → `Y0 = X0` (plain wire), `Y1 = X0'X1 + X0X1'`, `Y2 = (X0X1')' = X0' + X1`; Y1 and Y2 each use one 4:1 mux (select = X0 X1, EN = 1). Same circuit, only the bit names differ.
 - **Solution 1 (decoder + encoder):** a 2:4 decoder makes one line per input code; wire each line to the 8:3 encoder input whose number is the wanted output: D0 → E1, D1 → E3, D2 → E6, D3 → E5; unused encoder inputs = 0.
 - **Solution 2 (muxes):** one 4:1 mux per output bit, select = X1 X0, data = that output column: Y2 = 0,0,1,1 · Y1 = 0,1,1,0 · Y0 = 1,1,0,1 (Y2 can also be a plain wire from X1).
 
@@ -60,6 +61,7 @@ F = [(A'+B)(A'+B+C')] · [(A+B')(A+B'+C)]      regroup (commutative)
 - S2: decision y → 0: S0, 1: S3 (z = 0 on both).
 - S3: decision `x·y` → 1: oval **z = 1** → S3; else → S1.
 - ⚠️ Common mistake: putting `z` inside the S2/S3 rectangles makes it a Moore output — S2 would output 1 on every exit, but its arrows all have `/0`.
+- The answer sheet (blue) wrote `z` in the S2 and S3 boxes. That is the Moore-style version: z = 1 shows up one clock **later** (while sitting in S2) instead of on the S1 → S2 arrow. For an exactly equivalent chart, keep z in ovals as above.
 
 ![EEP535_Midterm25_p4|650](Picture/EEP535_Midterm25_p4.png)
 
