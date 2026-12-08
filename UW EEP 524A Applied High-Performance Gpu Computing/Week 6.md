@@ -1,6 +1,6 @@
 # Week 6 – Final Project Intro, SRAM, L1/Shared Memory, Caches, Bank Conflicts
 
-> **Lecture 6 (Tue Nov 10, 2026).** Final project introduction, then the second half of the memory deep dive: on-chip SRAM, the L1/shared-memory unit, caches, and shared-memory bank conflicts (matrix transpose case study). Project details: [[Final Project]].
+> **Lecture 6 (Tue Nov 10, 2026).** Final project introduction, then the second half of the memory deep dive: on-chip SRAM, the L1/shared-memory unit, caches, and shared-memory bank conflicts (matrix transpose case study). Project details: [[Course/UW EEP 524A Applied High-Performance Gpu Computing/HW/Final Project]].
 >
 > **Logistics**
 > - No pop quiz. **HW4 extended to Sun 11/15, 11:59 PM**.

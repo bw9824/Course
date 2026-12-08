@@ -1,6 +1,6 @@
 # Week 8 – Thread Coarsening and Register Tiling: SGEMM Kernels 4 and 5
 
-> **Lecture 8 (Tue Nov 24, 2026).** The tiled MMULT from Week 3 (Boehm's Kernel 3) still issues two shared-memory loads per FMA, so it stalls on the shared-memory queue. This lecture applies the tiling idea one level further down the hierarchy: each thread computes **several outputs** (thread coarsening) and keeps operands and accumulators in **registers** (register tiling). Kernel 4 uses a 1-D strip per thread; Kernel 5 uses a 2-D 8 × 8 square. This is the material behind project tier T3 ([[Final Project]]).
+> **Lecture 8 (Tue Nov 24, 2026).** The tiled MMULT from Week 3 (Boehm's Kernel 3) still issues two shared-memory loads per FMA, so it stalls on the shared-memory queue. This lecture applies the tiling idea one level further down the hierarchy: each thread computes **several outputs** (thread coarsening) and keeps operands and accumulators in **registers** (register tiling). Kernel 4 uses a 1-D strip per thread; Kernel 5 uses a 2-D 8 × 8 square. This is the material behind project tier T3 ([[Course/UW EEP 524A Applied High-Performance Gpu Computing/HW/Final Project]]).
 >
 > **Logistics**
 > - Leaderboard is live (overall and by tier); 19 of 24 teams had submitted T0. The AWS T4 image now has the dataset at `C:\resnet18\resnet18_pack`.
@@ -267,7 +267,7 @@ Warp 1 = threads 32–63 → threadRow ∈ {2, 3}, threadCol = 0…15.
 2. Tuning / optimization matrix: grid/block sizes, tile sizes per level (SMEM, register), register and shared-memory usage, other parameters (where coefficients live, L1/L2 use).
 3. Baseline timing table (later scoped to the **T0 starter kernels**): CPU reference timings, host timer (`QueryPerformanceCounter` or `std::chrono::high_resolution_clock`) for several dataset sizes, CUDA Events for kernels.
 4. Nsight Compute results for `conv_direct.cu` and `conv_im2col.cu`: the top NCU recommendations with estimated speedups (and, added in Week 9, comparison against the host / event timings). Start optimizing from NCU's highest-ranked fixes.
-- In class, the instructor mapped the worklog onto the project roughly as: SMEM tiling ≈ T1, coarsening / register tiling ≈ T2–T3, tensor cores ≈ T4–T5. The project spec's official ladder is T1 tiled GEMM, T2 implicit GEMM, T3 register tiling ([[Final Project]]).
+- In class, the instructor mapped the worklog onto the project roughly as: SMEM tiling ≈ T1, coarsening / register tiling ≈ T2–T3, tensor cores ≈ T4–T5. The project spec's official ladder is T1 tiled GEMM, T2 implicit GEMM, T3 register tiling ([[Course/UW EEP 524A Applied High-Performance Gpu Computing/HW/Final Project]]).
 
 ---
 

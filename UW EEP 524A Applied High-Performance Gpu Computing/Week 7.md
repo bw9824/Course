@@ -1,6 +1,6 @@
 # Week 7 – Convolution as GEMM: Direct, im2col / im2row, Explicit vs Implicit, Register Tiling, CUDA Events
 
-> **Lecture 7 (Tue Nov 17, 2026).** Convolution layers as GEMM: direct convolution, im2col / im2row, explicit vs implicit GEMM, vector loads and fused epilogues, plus CUDA Event timers and a walk through the project starter kit. Lectures 7–9 map directly onto the project tiers T1–T4 ([[Final Project]]).
+> **Lecture 7 (Tue Nov 17, 2026).** Convolution layers as GEMM: direct convolution, im2col / im2row, explicit vs implicit GEMM, vector loads and fused epilogues, plus CUDA Event timers and a walk through the project starter kit. Lectures 7–9 map directly onto the project tiers T1–T4 ([[Course/UW EEP 524A Applied High-Performance Gpu Computing/HW/Final Project]]).
 >
 > **Logistics**
 > - Teams assigned; **starter kit released 11/16** (Teams channel "Final Project ResNet 18").
