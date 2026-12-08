@@ -38,7 +38,7 @@ F' = (X·Y')' · (X'·(Y+Z)')'
    = (X' + Y)(X + Y + Z)
    = X'Y + X'Z + XY + Y + YZ
    = Y + X'Z
-G' = 0            (G = 1)
+G' = 0 (G = 1)
 H' = (AD(C+B)'(D'+B))' · E' = E'     (first term is always 0)
 ```
 - DeMorgan: flip AND ↔ OR and invert every literal.
@@ -53,7 +53,7 @@ H' = (AD(C+B)'(D'+B))' · E' = E'     (first term is always 0)
 ```
 F = A(B + B'C' + C) + A' = A(B + C' + C) + A' = A + A' = 1
 
-G = ( X(Y'+Z') + Y(X+Z') )'         ← X(X+Y) = X
+G = ( X(Y'+Z') + Y(X+Z') )'   ← X(X+Y) = X
   = ( XY' + XZ' + XY + YZ' )'
   = ( X + YZ' )'
   = X'(Y' + Z)
@@ -61,7 +61,7 @@ G = ( X(Y'+Z') + Y(X+Z') )'         ← X(X+Y) = X
 
 H = X(Y' + YZ' + YZ + Z') + YZ' + X'YZ
   = X + YZ' + X'YZ
-  = X + YZ' + YZ                     ← X + X'A = X + A
+  = X + YZ' + YZ   ← X + X'A = X + A
   = X + Y
 ```
 

@@ -81,8 +81,8 @@ AB + A'B + AC = (A + A')B + AC = B + AC
 **Ans:** `F = A' + BC'`
 ```
 F = (AB' + AC)'
-  = (AB')' · (AC)'            ← DeMorgan
+  = (AB')' · (AC)'   ← DeMorgan
   = (A' + B)(A' + C')
   = A' + A'C' + A'B + BC'
-  = A' + BC'                  ← A' absorbs A'C' and A'B
+  = A' + BC'         ← A' absorbs A'C' and A'B
 ```
