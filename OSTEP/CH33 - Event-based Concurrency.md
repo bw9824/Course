@@ -1,13 +1,9 @@
-# CH33 - Event-based Concurrency (Advanced)
+# Event-based Concurrency (Advanced)
 
-## Big Picture
-- Alternative to threads, used in GUI apps and servers (**node.js**): **event-based concurrency**.
-- Problems with threads: hard to get right (locks, deadlocks) and little control over scheduling.
-- Idea: wait for an event → figure out its type → do the small amount of work (**event handler**). No threads, no locks on a single CPU.
+> Context: Threads (CH26–CH32) are one way to build concurrent servers, but they're hard to get right (locks, deadlocks) and give the programmer little control over scheduling. GUI programs and servers like **node.js** use a different style: **event-based concurrency**. Crux: how to build concurrent servers **without threads**?
 
----
-
-## 1. The Event Loop
+## 1. The Basic Idea: An Event Loop
+- Wait for something (an **event**) to happen → check what type it is → do the small amount of work it needs (**event handler**).
 ```c
 while (1) {
     events = getEvents();
@@ -15,55 +11,97 @@ while (1) {
         processEvent(e);
 }
 ```
-- When a handler runs, it's the **only** activity → explicit control over scheduling.
+![OSTEP_CH33_event_loop|650](Picture/OSTEP_CH33_event_loop.png)
+- When a handler runs, it's the **only** activity in the system → the program **explicitly** decides what runs next (scheduling under your control).
 
-## 2. select() / poll()
+## 2. An Important API: select() (or poll())
 ```c
-int select(int nfds, fd_set *restrict readfds, fd_set *restrict writefds,
-           fd_set *restrict errorfds, struct timeval *restrict timeout);
+int select(int nfds,
+           fd_set *restrict readfds,
+           fd_set *restrict writefds,
+           fd_set *restrict errorfds,
+           struct timeval *restrict timeout);
 ```
-- Checks which fds are ready for reading/writing; returns the count. Timeout NULL → block; 0 → return immediately.
+- Examines the descriptor sets: which are ready for **reading**, **writing**, or have an **exceptional condition**; returns the total number ready.
+- `timeout = NULL` → block until something is ready; timeout 0 → return immediately (poll).
+
+> 💡 **Blocking vs non-blocking interfaces**: a **blocking** (synchronous) call finishes all its work before returning; a **non-blocking** (asynchronous) call starts the work and returns immediately. Event-based designs depend on non-blocking calls.
+
+## 3. Using select() (Fig 33.1)
 ```c
-while (1) {
-    fd_set readFDs; FD_ZERO(&readFDs);
-    for (int fd = minFD; fd < maxFD; fd++) FD_SET(fd, &readFDs);
-    int rc = select(maxFD + 1, &readFDs, NULL, NULL, NULL);
-    for (int fd = minFD; fd < maxFD; fd++)
-        if (FD_ISSET(fd, &readFDs)) processFD(fd);
+#include <stdio.h>
+#include <stdlib.h>
+#include <sys/time.h>
+#include <sys/types.h>
+#include <unistd.h>
+
+int main(void) {
+    // open and set up a bunch of sockets (not shown)
+    // main loop
+    while (1) {
+        // initialize the fd_set to all zero
+        fd_set readFDs;
+        FD_ZERO(&readFDs);
+
+        // now set the bits for the descriptors
+        // this server is interested in
+        // (for simplicity, all of them from min to max)
+        int fd;
+        for (fd = minFD; fd < maxFD; fd++)
+            FD_SET(fd, &readFDs);
+
+        // do the select
+        int rc = select(maxFD+1, &readFDs, NULL, NULL, NULL);
+
+        // check which actually have data using FD_ISSET()
+        int fd;
+        for (fd = minFD; fd < maxFD; fd++)
+            if (FD_ISSET(fd, &readFDs))
+                processFD(fd);
+    }
 }
 ```
-> 💡 Blocking vs **non-blocking** (synchronous vs asynchronous) interfaces: non-blocking returns immediately and works in the background — essential for event-based design.
 
-## 3. Why Simpler? No Locks Needed
-- Single CPU: one event at a time → no interruption by another thread → no concurrency bugs of the thread kind.
+## 4. Why Simpler? No Locks Needed
+- On a **single CPU**, only one handler runs at a time and it isn't interrupted by another thread → none of the thread-style concurrency bugs; **no locks** needed.
 
-## 4. A Problem: Blocking System Calls
-- A handler issuing a **blocking** call (e.g., `open()`/`read()` on disk) blocks the entire server.
-> ⚠️ Rule: **no blocking calls are allowed** in event-based systems.
+## 5. A Problem: Blocking System Calls
+- A handler that calls a **blocking** syscall (e.g., `open()` + `read()` on a file not in memory → disk I/O) blocks the **whole server**: there's only one thread, so nothing else runs.
 
-## 5. Asynchronous I/O
+> ⚠️ **Don't block in event-based servers** — no blocking calls are allowed.
+
+## 6. A Solution: Asynchronous I/O
 ```c
 struct aiocb {
-    int aio_fildes; off_t aio_offset; volatile void *aio_buf; size_t aio_nbytes;
+    int             aio_fildes;   // File descriptor
+    off_t           aio_offset;   // File offset
+    volatile void  *aio_buf;      // Location of buffer
+    size_t          aio_nbytes;   // Length of transfer
 };
-int aio_read(struct aiocb *aiocbp);     // issue; returns immediately
-int aio_error(const struct aiocb *aiocbp); // poll: 0 = done, EINPROGRESS otherwise
-```
-- Checking many outstanding I/Os by polling is painful → some systems use **interrupts / UNIX signals** to notify completion.
-- Without async I/O: hybrid — **thread pools** for disk I/O, events for network (Flash web server).
 
-## 6. Another Problem: State Management
-- Thread: state lives on its stack. Event handler: must save state explicitly for when I/O completes → **manual stack management**.
-- Solution: **continuations** — record needed info (e.g., the socket fd) in a structure (hash table keyed by the I/O's fd), look it up when the event completes.
+int aio_read(struct aiocb *aiocbp);         // issue the read; returns immediately
+int aio_error(const struct aiocb *aiocbp);  // 0 = done; EINPROGRESS = still running
+```
+- Polling many outstanding I/Os with `aio_error()` is tedious → some systems notify completion with an **interrupt-like** mechanism: **UNIX signals**.
+- Without async I/O: hybrid — **thread pools** for disk I/O, events for network I/O (e.g., the Flash web server).
+
+> 💡 **UNIX signals**: a way to tell a process something happened. `signal(SIGHUP, handle)` registers a handler; `kill -HUP <pid>` sends it; the process stops what it's doing, runs the handler, then resumes. Also sent by the kernel (e.g., SIGSEGV on a bad access).
+
+## 7. Another Problem: State Management
+- With threads, state lives on the thread's **stack**. An event handler that issues async I/O must **package up** the state it needs for when the I/O completes → **manual stack management**.
 ```c
-int rc = read(fd, buffer, size);   // thread version: then write(sd, buffer, size)
-// event version: issue aio_read; store (fd → sd) mapping; on completion, look up sd and write
+// thread version: easy, sd is on the stack
+int rc = read(fd, buffer, size);
+rc = write(sd, buffer, size);
 ```
+- Event version: **continuation** — record the needed info (the socket `sd`) in a structure (e.g., a hash table keyed by `fd`); when the read on `fd` completes, look up `sd` and finish the work.
 
-## 7. What Is Still Difficult
-- **Multiple CPUs**: run handlers in parallel → back to locks.
-- **Paging**: a page fault in a handler blocks the server implicitly.
-- **Evolving code**: a non-blocking routine later becoming blocking requires splitting handlers.
-- Async disk I/O and network I/O don't integrate cleanly (`select()` for network + AIO calls for disk).
+## 8. What Is Still Difficult with Events
+| Difficulty | Why |
+|---|---|
+| **Multiple CPUs** | Run handlers in parallel → back to locks and synchronization |
+| **Paging** | A page fault inside a handler blocks the server implicitly |
+| **Evolving code** | A routine that becomes blocking later forces the handler to be split in two |
+| **Integration** | Async disk I/O and network I/O don't combine cleanly (`select()` for network, AIO calls for disk) |
 
-> 💡 Threads and events are both valid; pick based on the problem (Ousterhout: "Why Threads Are A Bad Idea"; von Behren: "Why Events Are A Bad Idea").
+> 💡 Threads vs events is an old debate (Ousterhout: "Why Threads Are A Bad Idea"; von Behren et al.: "Why Events Are A Bad Idea"). Both work; choose by problem.

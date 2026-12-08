@@ -1,79 +1,97 @@
-# CH17 - Free-Space Management
+# Free-Space Management
 
-## Big Picture
-- Managing **variable-sized** free space (malloc library, OS with segmentation) → **external fragmentation**.
-- Fixed-size units (paging) are easy; variable sizes are hard.
-- Crux: minimize fragmentation while keeping time/space overheads low.
-
----
+> Context: Segmentation (CH16) and the `malloc` library (CH14) both manage **variable-sized** free space, which leads to **external fragmentation**: free memory is chopped into pieces too small to use. (Fixed-size units, as in paging, are easy.) Crux: how to manage free space to minimize fragmentation while keeping time/space overheads low?
 
 ## 1. Assumptions
-- Interface: `void *malloc(size_t size)`, `void free(void *ptr)` — free takes no size.
-- Managed region = the **heap**; free space tracked in a **free list**.
-- Once handed out, memory **can't be relocated** (no compaction) — the C program owns the pointer.
-- Fixed-size heap (for simplicity).
+- Interface: `void *malloc(size_t size)` and `void free(void *ptr)` — **`free()` takes no size**.
+- Managed region = the **heap**; free space is tracked in a **free list** (any data structure).
+- Mostly about **external** fragmentation (internal = waste inside an allocated chunk bigger than requested).
+- **No compaction**: once handed out, memory can't be moved — the C program owns the pointer.
+- The heap is a fixed-size region (mostly).
 
 ## 2. Low-Level Mechanisms
 ### Splitting and Coalescing
 ```
-30-byte heap: [free 0-9][used 10-19][free 20-29]
-free list: head → (addr 0, len 10) → (addr 20, len 10) → NULL
+30-byte heap:   [ free 0–9 ][ used 10–19 ][ free 20–29 ]
+free list:      head → (addr 0, len 10) → (addr 20, len 10) → NULL
 ```
-- **Splitting**: request 1 byte → split a free chunk; return 1 byte, keep 9 on the list.
-- **Coalescing**: on free, merge with adjacent free chunks → (addr 0, len 30) instead of three 10-byte chunks.
+- A request for **15 bytes fails** even though 20 bytes are free → external fragmentation.
+- **Splitting**: request 1 byte → split a free chunk: return 1 byte, keep (addr 21, len 9) on the list.
+- **Coalescing**: on `free(10)`, merge with free **neighbors** → one chunk (addr 0, len 30) instead of three 10-byte chunks.
 
 ### Tracking the Size of Allocated Regions
-- A **header** just before the returned pointer:
+- A **header** sits just before the pointer handed to the user (Fig 17.1/17.2).
 ```c
-typedef struct { int size; int magic; } header_t;   // magic = integrity check
+typedef struct {
+    int size;
+    int magic;                       // integrity check, e.g., 1234567
+} header_t;
+
 void free(void *ptr) {
     header_t *hptr = (header_t *) ptr - 1;
     assert(hptr->magic == 1234567);
     // free region size = hptr->size + sizeof(header_t)
 }
 ```
-- `malloc(N)` really searches for **N + header size**.
+- So `malloc(N)` really looks for **N + sizeof(header)** bytes.
+
+![OSTEP_CH17_header_freelist|800](Picture/OSTEP_CH17_header_freelist.png)
 
 ### Embedding a Free List
-- The list lives **inside the free space** itself:
+- The list nodes live **inside the free space** itself:
 ```c
-typedef struct __node_t { int size; struct __node_t *next; } node_t;
+typedef struct __node_t {
+    int size;
+    struct __node_t *next;
+} node_t;
+
+// mmap() returns a pointer to a chunk of free space
 node_t *head = mmap(NULL, 4096, PROT_READ|PROT_WRITE, MAP_ANON|MAP_PRIVATE, -1, 0);
-head->size = 4096 - sizeof(node_t);
-head->next = NULL;
+head->size   = 4096 - sizeof(node_t);    // 4088
+head->next   = NULL;
 ```
-- Allocation of 100 bytes → header (8B) + 100B carved from the front; remaining chunk shrinks.
-- Free → chunk inserted back at the head; without coalescing the list becomes **fragmented**. Fix: go through the list and merge neighbors (keeping the list **sorted by address** helps).
+| Step | Heap state (heap starts at VA 16KB, 8-byte headers) |
+|---|---|
+| Initial (Fig 17.3) | One free node: size **4088**, next 0 |
+| `malloc(100)` (Fig 17.4) | 108 bytes used (8 header + 100); free chunk shrinks to **3980** |
+| Three × `malloc(100)` (Fig 17.5) | 3 × 108 used; free chunk **3764** |
+| `free(16500)` (Fig 17.6) | 16500 = 16384 + 108 + 8 → the middle chunk becomes a small free node pushed at the **head** of the list |
+| Free the other two too (Fig 17.7) | All memory free, but list = 4 separate chunks → **fragmented** unless coalesced |
+- Fix: walk the list and **merge neighbors**; keeping the list **sorted by address** makes this easy.
 
 ### Growing the Heap
-- Out of space → return NULL, or call `sbrk()` to get more from the OS.
+- Out of space → return NULL, or ask the OS for more (`sbrk()`), add it to the list.
 
 ## 3. Basic Strategies
 | Strategy | How | Pros / Cons |
 |---|---|---|
-| **Best fit** | Smallest chunk ≥ request | Less waste; full search is slow |
-| **Worst fit** | Largest chunk | Tries to keep big leftovers; full search; studies show it's bad |
-| **First fit** | First chunk big enough | Fast; pollutes start of list with small chunks (address-ordered list helps coalescing) |
-| **Next fit** | First fit but starting where the last search ended | Spreads searches across the list |
+| **Best fit** | Smallest chunk ≥ request | Less waste; must **search the whole list** |
+| **Worst fit** | Largest chunk | Tries to leave big leftovers; full search; studies show it does **badly** (excess fragmentation) |
+| **First fit** | First chunk that's big enough | **Fast**; pollutes the start of the list with small chunks (an **address-ordered** list helps coalescing) |
+| **Next fit** | First fit, but start where the last search ended | Spreads searches evenly; similar speed |
 
-Example: free list 10 → 30 → 20, request 15:
-- Best fit → 20 (leaves 10 → 30 → 5); worst fit → 30 (leaves 10 → 15 → 20); first fit → 30.
+Example: free list **10 → 30 → 20**, request **15**:
+| Policy | Picks | List after |
+|---|---|---|
+| Best fit | 20 | 10 → 30 → **5** |
+| Worst fit | 30 | 10 → **15** → 20 |
+| First fit | 30 | 10 → **15** → 20 |
 
 ## 4. Other Approaches
 ### Segregated Lists
-- Separate lists for **popular sizes** (e.g., kernel objects); general allocator for the rest.
-- **Slab allocator** (Bonwick, Solaris): object caches per kernel object type (locks, inodes); slabs taken from the general allocator; objects kept **pre-initialized** → avoids init/destroy cost.
+- Separate lists for **popular sizes** (e.g., kernel objects); a general allocator handles the rest. Allocation/free of those sizes is fast and fragmentation-free.
+- **Slab allocator** (Jeff Bonwick, Solaris): **object caches** per kernel object type (locks, inodes...); caches get **slabs** from the general allocator; free objects are kept **pre-initialized** → avoids repeated init/destroy cost.
+
+> 💡 **Great engineers are really great**: Bonwick (slab allocator, ZFS) shows how much one strong engineer can do.
 
 ### Buddy Allocation
-- Free memory = one big 2^N space; a request **recursively halves** until the block just fits.
-```
-64KB → 32KB + 32KB → 16KB + 16KB → 8KB + 8KB   (request 7KB → 8KB block)
-```
-- ✅ **Coalescing is easy**: a block's buddy differs in **only one bit** of the address; if buddy free → merge, recursively up.
-- ❌ **Internal fragmentation** (only power-of-two sizes).
+![OSTEP_CH17_buddy|650](Picture/OSTEP_CH17_buddy.png)
+- Free memory = one big 2^N space. A request **recursively halves** free space until the block just fits (Fig 17.8: 64KB → 32 → 16 → 8KB for a 7KB request).
+- ✅ **Easy coalescing**: a block's **buddy** address differs in **exactly one bit** (the bit for that level). On free: if the buddy is free → merge; repeat up the tree.
+- ❌ **Internal fragmentation**: only power-of-two sizes (7KB → 8KB).
 
 ### Other Ideas
-- Searching lists is slow → use balanced binary trees, splay trees, partially-ordered trees.
-- **Multi-thread scalability**: per-thread arenas (Hoard, **jemalloc**, glibc).
+- List searching doesn't scale → **balanced binary trees, splay trees, partially-ordered trees**.
+- **Multi-threaded** scalability: per-CPU/thread arenas (Hoard, **jemalloc**, glibc's allocator).
 
-> 💡 There's no perfect allocator: fast, space-efficient, scalable, works for any workload — pick trade-offs.
+> 💡 There's no perfect allocator — fast, space-efficient, scalable, good for every workload. (Wilson's survey of allocators is ~80 pages.)

@@ -1,78 +1,85 @@
-# CH43 - Log-structured File Systems (LFS)
+# Log-structured File Systems (LFS)
 
-## Big Picture
-- Rosenblum & Ousterhout (Berkeley, early 1990s). Motivations:
-  - **Memory growing** → more reads served by cache → disk traffic dominated by **writes**.
-  - Huge gap between **random and sequential** I/O performance.
-  - Existing FSs (FFS) do many small writes for a simple operation (inode, bitmap, dir, data...).
-  - FSs are not **RAID-aware** (small-write problem).
-- Idea: **buffer all updates** (data + metadata) in memory into a **segment**, write it **sequentially** to free space. **Never overwrite in place**.
+> Context: FFS (CH41) still does many small writes per operation, and journaling (CH42) writes things twice. Rosenblum & Ousterhout (Berkeley, early 1990s) noticed: **memory is growing** (so reads hit the cache and disk traffic is mostly **writes**), the **random vs sequential** gap is huge, existing FSs do many small writes for a simple create, and they aren't **RAID-aware** (small-write problem). Crux: how to make **all writes sequential**? → buffer every update (data + metadata) in memory into a **segment**, write it sequentially to free space, and **never overwrite in place**.
 
----
+![OSTEP_CH43_lfs_log|800](Picture/OSTEP_CH43_lfs_log.png)
 
-## 1. Writing Sequentially
+## 1. Writing to Disk Sequentially
+- Write data block **D** at address **A0**, then its updated inode **I** (pointing to A0) right after it → data and metadata go into the log together.
+- Not enough on its own: two writes to consecutive addresses separated in time → the disk has rotated in between → wait almost a full rotation.
+
+## 2. Writing Sequentially and Effectively
+- **Write buffering**: collect updates in memory and write them in one large chunk — a **segment** (a few MB).
 ```
-| D | I |      ← data block at A0, inode pointing to A0, written together
-```
-- Not enough: writes to consecutive addresses separated in time miss a rotation.
-
-## 2. Writing Effectively: Write Buffering
-- Collect updates into a large **segment** (e.g., a few MB) and write it in one go.
-```
-| D[j,0] | D[j,1] | D[j,2] | D[j,3] | Inode[j] | D[k,0] | Inode[k] |
+| D[j,0] | D[j,1] | D[j,2] | D[j,3] | I[j] | D[k,0] | I[k] |   ← one segment, one write
 ```
 
 ## 3. How Much to Buffer?
-- Positioning overhead T_position, transfer rate R_peak, target fraction F of peak:
 ```
-D = F / (1 − F) × R_peak × T_position
+T_write     = T_position + D / R_peak              (43.1)
+R_effective = D / T_write                          (43.2)
+want R_effective = F × R_peak  →  D = F / (1 − F) × R_peak × T_position     (43.6)
 ```
-- 10 ms positioning, 100 MB/s, F = 90% → **9 MB** per segment; 99% → 99 MB.
+- T_position = 10 ms, R_peak = 100 MB/s, F = 90% → **D = 9 MB** (F = 99% → 99 MB).
 
 ## 4. Problem: Finding Inodes
-- Inodes are scattered all over the log and keep moving.
-- **Inode map (imap)**: inode number → latest inode disk address.
-- imap itself written **into the log** next to the new inodes:
+- In vsfs/FFS, inode locations are computable (fixed inode table). In LFS, inodes are **scattered** through the log and **move** every time they're rewritten.
+
+## 5. Solution Through Indirection: The Inode Map (imap)
+- **imap**: inode number → disk address of the **latest** version of that inode.
+- The imap must be persistent → its pieces are written **into the log**, next to the data and inodes they describe:
 ```
-| D | I[k] | imap |
+| D (at A0) | I[k] (blk[0]: A0, at A1) | imap (m[k]: A1) |
 ```
 
-## 5. Checkpoint Region (CR)
-- Fixed location on disk with pointers to the latest **imap pieces**.
-- Updated only periodically (~every 30 s) → no big performance hit.
+> 💡 **Use a level of indirection**: the imap solves the moving-inode problem, just as page tables let memory pages move.
 
-## 6. Reading a File from Disk
-- Read CR → read entire imap into memory (cache it) → then a read works like a normal FS: imap lookup → inode → data.
-- Same number of I/Os as a typical FS when imap is cached.
+## 6. Completing the Solution: The Checkpoint Region (CR)
+- A **fixed** location on disk (e.g., address 0) with pointers to the latest pieces of the imap.
+- Updated only **periodically** (~every **30 s**) → doesn't hurt performance.
 
-## 7. What About Directories?
-- Directory data = (name, inode number) pairs, written to the log like files.
-- **Recursive update problem**: a moved inode would require updating its directory, then the parent... → avoided because directories store **inode numbers** and the **imap** handles the indirection.
+## 7. Reading a File from Disk: A Recap
+1. Read the **CR** (at mount), then read the entire **imap** and **cache it in memory**.
+2. A read: look up the inode number in the imap → read the most recent **inode** → follow its pointers (direct, indirect, ...) to the **data**.
+- With the imap cached, a read costs about the same I/Os as a typical FS.
 
-## 8. Garbage Collection
-- Old versions of data/inodes become **garbage**.
-- (Alternatively keep old versions → **versioning file systems**.)
-- **Cleaner** works **segment-by-segment**: read M old segments, keep **live** blocks, write them compactly into N new segments (N < M), free the M.
+## 8. What About Directories?
+- Directory data = (name, inode number) pairs, written to the log like any file. Creating `foo`: write new directory data, the directory's inode, foo's inode, and updated imap pieces.
+- **Recursive update problem**: in any FS that never updates in place, moving an inode would force updating its directory, then that directory's parent, ... up to the root. LFS avoids it: directories hold **inode numbers**, and only the **imap** changes when an inode moves.
 
-### Determining Block Liveness
-- **Segment summary block** (at the segment head): for each data block, its inode number and offset.
+## 9. A New Problem: Garbage Collection
+- Every overwrite leaves the old version of the block/inode behind → **garbage**.
+- Option: keep old versions → a **versioning file system** (users can restore old files).
+- LFS keeps only the latest version and runs a **cleaner** periodically, **segment by segment**: read M old segments, write their **live** blocks compactly into N new segments (N < M), free the M old ones for future writes.
+
+![OSTEP_CH43_cleaning|750](Picture/OSTEP_CH43_cleaning.png)
+
+## 10. Determining Block Liveness
+- **Segment summary block** at the head of each segment: for every data block, its **inode number N** and **offset T** within the file.
 ```c
 (N, T) = SegmentSummary[A];
 inode  = Read(imap[N]);
-if (inode[T] == A)  // block D is alive
-else                // block D is garbage
+if (inode[T] == A)
+    // block D is alive
+else
+    // block D is garbage
 ```
-- Shortcut: **version number** per file in the imap and summary → mismatch → dead immediately.
+- Shortcut: store a **version number** per file in the imap and in the summary; a mismatch means the block is dead without reading the inode.
 
-### Which Blocks to Clean, and When?
-- When: periodically, during idle time, or when the disk is full.
-- Which: **hot** segments (frequently overwritten) → wait longer before cleaning; **cold** segments → clean sooner.
+## 11. A Policy Question: Which Blocks to Clean, and When?
+| Question | Options |
+|---|---|
+| **When** | Periodically, during idle time, or when the disk is full |
+| **Which** | Segregate **hot** segments (frequently overwritten — wait, more blocks will die soon) from **cold** segments (clean sooner) — Rosenblum & Ousterhout's heuristic |
 
-## 9. Crash Recovery and the Log
-- CR update is atomic-ish: **two CRs** at both ends of the disk, alternately written, with timestamps at head and tail → pick the most recent consistent one.
-- Segments written after the last CR: **roll forward** — read the log from the last checkpoint, recover valid updates.
+## 12. Crash Recovery and the Log
+- **CR updates**: two CRs at opposite ends of the disk, written alternately. Each update: write a header **timestamp**, the body, then a final block with the same timestamp → on reboot, choose the most recent CR with **consistent** timestamps.
+- Segments written after the last checkpoint: **roll forward** — start from the last CR, find the end of the log, read the following segments and apply any valid updates.
 
-## 10. Legacy
-- Ideas live on in **WAFL** (NetApp; turns old versions into **snapshots**), **ZFS**, **btrfs**, and **flash FTLs** (log-structured).
+## 13. Summary
+- LFS turns all writes into **large sequential writes** (great on HDDs, RAID-5 friendly, and flash-friendly). Costs: **garbage collection** and extra indirection (imap).
+- Never overwriting in place = **copy-on-write / shadow paging**; ideas live on in **WAFL** (NetApp), **ZFS**, **btrfs**, and flash **FTLs** (CH44).
 
-> 💡 Turning flaws into virtues: LFS's garbage (old versions) became a feature — snapshots.
+> 💡 **Turn flaws into virtues**: WAFL turned LFS's leftover old versions into a feature — **snapshots**.
+
+> 💡 **Details matter**: the cleaning policy and cost decided much of LFS's real-world performance debate.

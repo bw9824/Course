@@ -1,23 +1,24 @@
-# APX - Monitors (Deprecated)
+# Monitors (Deprecated)
 
-## Big Picture
-- **Monitor** (Brinch Hansen, Hoare, 1970s): a language construct for concurrency — a class where **only one thread can be active inside at a time**.
-- Locking is **automatic**: entering a method acquires the monitor's lock, leaving releases it.
-- Waiting uses **condition variables** inside the monitor. Survives today in Java's `synchronized`.
+> Context: Appendix D. Around the time semaphores appeared, Brinch Hansen and Hoare proposed **monitors**: a language-level concurrency construct, popular with object-oriented programming. A monitor is a class where **only one thread can be active inside at a time** (an implicit lock). Modern relevance: **Mesa semantics**, the "use `while`" rule, and Java's `synchronized` all come from here.
 
----
-
-## 1. Example
+## 1. A Monitor (Fig D.1)
 ```cpp
 monitor class account {
 private:
     int balance = 0;
 public:
-    void deposit(int amount)  { balance = balance + amount; }
-    void withdraw(int amount) { balance = balance - amount; }
+    void deposit(int amount) {
+        balance = balance + amount;
+    }
+    void withdraw(int amount) {
+        balance = balance - amount;
+    }
 };
 ```
-- What the compiler effectively produces:
+- No explicit locks: the monitor acquires a lock on **method entry** and releases it on **exit**.
+
+## 2. What the Compiler Effectively Builds (Fig D.2)
 ```cpp
 class account {
 private:
@@ -29,15 +30,19 @@ public:
         balance = balance + amount;
         pthread_mutex_unlock(&monitor);
     }
-    // withdraw() likewise
+    void withdraw(int amount) {
+        pthread_mutex_lock(&monitor);
+        balance = balance - amount;
+        pthread_mutex_unlock(&monitor);
+    }
 };
 ```
 
-## 2. Why Bother?
-- Object-oriented programming was popular; monitors fit concurrency into OOP (each object protects its own data).
-- Removes forgotten-lock bugs.
+## 3. Why Bother with Monitors?
+- Object-oriented programming was rising; monitors fit concurrency into OOP — each object protects its own data.
+- Removes "forgot to lock / unlock" bugs.
 
-## 3. Condition Variables in Monitors (Producer/Consumer)
+## 4. More Than Automatic Locking: Condition Variables (Fig D.3)
 ```cpp
 monitor class BoundedBuffer {
 private:
@@ -66,26 +71,39 @@ public:
     }
 };
 ```
-- No explicit lock: the monitor provides it. `wait()` releases the monitor and sleeps.
-- This `if`-based version is correct only under **Hoare semantics**.
+- `wait()` releases the monitor and sleeps; `fullEntries` is the **state** the CVs are paired with.
+- This `if` version is correct only under **Hoare semantics**.
 
-## 4. Hoare vs Mesa Semantics
+## 5. Where Theory Meets Practice: Hoare vs Mesa
+![OSTEP_APX_hoare_vs_mesa|750](Picture/OSTEP_APX_hoare_vs_mesa.png)
 | | Hoare semantics | Mesa semantics |
 |---|---|---|
-| On `signal()` | Signaler **immediately** hands the monitor to the woken thread; it runs right away | Woken thread just moves to **ready**; signaler keeps running |
-| Guarantee | Condition still true when the waiter runs | Condition may have changed before the waiter runs |
+| On `signal()` | Signaler **immediately** hands the monitor to the woken thread | Woken thread is moved to the **ready** queue; signaler keeps running |
+| Guarantee | Condition is still true when the waiter runs | Condition may have changed before the waiter runs |
 | Waiting code | `if` is OK | Must use **`while`** |
-| Used by | Theory | Mesa (Xerox), and virtually every real system (pthreads, Java) |
+| Used by | Theory | Mesa (Xerox PARC) — and virtually every real system (pthreads, Java) |
 
-- Mesa example bug: consumer C1 woken by the producer, but consumer C2 runs first and takes the item → C1 runs with an empty buffer → error. Fix: `while (fullEntries == 0) wait(&full);`.
+> 💡 **Theory vs practice** (old saying): "In theory, there is no difference between theory and practice. In practice, there is."
 
-## 5. Peeking Under the Hood: Implementing Monitors
-- A C++ class with an explicit `pthread_mutex_t` locked/unlocked in every public method, plus `pthread_cond_t` members — exactly what we've done by hand in the locks/CV chapters.
+## 6. Oh Oh, A Race (Figs D.4–D.6)
+- Mesa semantics + `if`: consumer C1 waits on `full`; producer adds an item and signals → C1 becomes **ready**; consumer **C2** runs first and takes the item; C1 then continues at line C2 → reads an **empty** buffer.
+- Fix (Fig D.5): change `if` to **`while`** at P0 and C0 → the woken thread rechecks. Safe under **both** semantics.
 
-## 6. Where Monitors Live Today: Java
+## 7. Other Uses of Monitors
+- **Memory allocator** (Fig D.7): `allocate(size)` waits while `available < size`; `free()` signals — but a single signal may wake the wrong waiter → use **broadcast** (wake all). Cost: the **thundering herd** of needless wakeups.
+- **Semaphore as a monitor** (Fig D.8): a monitor with a value, `wait()` (while value ≤ 0, wait; value--) and `post()` (value++; signal).
+
+## 8. Monitors in the Real World
+- C++ (Fig D.9): a class with a `pthread_mutex_t` locked/unlocked in each public method plus `pthread_cond_t` members — exactly the hand-written lock + CV code of CH28–30.
+- **Java** (Fig D.10):
 ```java
-public synchronized void deposit(int amount) { balance += amount; }
+public class SynchronizedCounter {
+    private int c = 0;
+    public synchronized void increment() { c++; }
+    public synchronized void decrement() { c--; }
+    public synchronized int value()      { return c; }
+}
 ```
-- `synchronized` methods acquire the object's monitor lock. `wait()`, `notify()`, `notifyAll()` — but originally **only one condition variable per object** → `notifyAll()` often needed (covering-condition style). Later Java added explicit locks and multiple CVs (`java.util.concurrent`).
+- `synchronized` methods acquire the object's monitor lock. Original Java had only **one condition variable per object** (`wait()`, `notify()`, `notifyAll()`) → `notifyAll()` was often needed. Later Java added an explicit **`Condition`** class (multiple CVs per lock).
 
-> 💡 Monitors are mostly of historical interest now ("deprecated" appendix), but they explain where Mesa semantics and the "always use while" rule came from.
+> 💡 Monitors themselves are mostly historical now, but they explain **why** we always write `while (condition) wait(...)`.
