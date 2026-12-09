@@ -19,7 +19,7 @@ param(
     [string]$Target = (Join-Path $PSScriptRoot "repos")
 )
 
-# 推薦先看的（對應 04_資源索引.md 中標 ★ 的）
+# 推薦先看的（對應 README.md 第 4 節標 ★ 的）
 $recommended = @(
     "BoooC/NYCU_ICLAB_2024_FALL",              # 2024 Fall：每個 Lab 有 Tips 與效能數據
     "kevin861222/NYCU-ICLAB-2024-Spring",      # 2024 Spring：最完整的修課指南

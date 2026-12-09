@@ -1,67 +1,96 @@
-# 交大 IClab（積體電路設計實驗）自學整理
+# NYCU IClab (Integrated Circuit Design Laboratory) — Self-Study Notes
 
-> 整理日期：2026-12-06
-> 資料來源：歷屆修課學生公開在 GitHub、HackMD、Medium 的心得與程式（2021 Spring ～ 2025 Fall）
-> 用途：準備 UW EE 525（Digital VLSI: Gates to Systems），以及數位 IC / RTL 設計面試
+> **Course:** NYCU EE *Integrated Circuit Design Laboratory* (IClab), cell-based digital IC design with UMC 0.18 µm, VCS/Verdi, Design Compiler, PrimeTime, Memory Compiler, JasperGold, Innovus.
+> **Main source:** 2023 Fall lectures, lab specs, and exams as published unencrypted in [HsuChiChen/nycu-iclab-2023-fall](https://github.com/HsuChiChen/nycu-iclab-2023-fall), plus tips from other students' public repos and notes (links below).
+> **Format:** same layout as the UW EEP 535A notes: `Week N.md` (lecture) · `Lab/Week N_Lab XX.md` (weekly lab) · `HW/` (practice, projects, online test) · `HW/Picture/` (hand-drawn figures). No course PDFs are copied; every figure is redrawn.
 
 ---
 
-## 這門課是什麼
+## 1. Course map
 
-| 項目 | 內容 |
+![NYCU_ICLAB_W1_course_map|900](HW/Picture/NYCU_ICLAB_W1_course_map.png)
+
+| Week | Lecture | Lab / HW |
+|---|---|---|
+| 1 | [[Week 1\|Introduction, rules, environment]] | — |
+| 2 | [[Week 2\|Cell-based flow, Verilog, combinational circuits]] | [[Lab/Week 2_Lab 01\|Lab01 Supper MOSFET Calculator]] |
+| 3 | [[Week 3\|Sequential circuits, FSM, synthesis]] | [[Lab/Week 3_Lab 02\|Lab02 Coordinates]] · [[HW/Week 3_Lab02 Practice\|Practice: CNC]] |
+| 4 | [[Week 4\|Verification, PATTERN, testbench]] | [[Lab/Week 4_Lab 03\|Lab03 AXI-SPI DataBridge]] |
+| 5 | [[Week 5\|Setup/hold, pipelining, DesignWare]] | [[Lab/Week 5_Lab 04\|Lab04 Siamese Neural Network]] |
+| 6 | [[Week 6\|Macros, SRAM, Memory Compiler]] | [[Lab/Week 6_Lab 05\|Lab05 Convolution + SRAM]] |
+| 7 | [[Week 7\|Design Compiler synthesis, soft IP]] | [[Lab/Week 7_Lab 06\|Lab06 Huffman Code]] · [[HW/Week 7_Midterm Project\|Midterm Project: Maze Router]] |
+| 8 | [[Week 8\|Midterm review]] | [[HW/Week 8_Online Test\|Online Test: Train Departure]] |
+| 9 | [[Week 9\|STA + clock-domain crossing]] | [[Lab/Week 9_Lab 07\|Lab07 PRNG across 3 clock domains]] |
+| 10 | [[Week 10\|Low power, clock gating, SEC]] | [[Lab/Week 10_Lab 08\|Lab08 Low-power SNN]] |
+| 11 | [[Week 11\|SystemVerilog design]] | [[Lab/Week 11_Lab 09\|Lab09 Tea House]] |
+| 12 | [[Week 12\|SystemVerilog verification, SuperLint]] | [[Lab/Week 12_Lab 10\|Lab10 Coverage & Assertion]] |
+| 13 | [[Week 13\|Formal verification (JasperGold)]] | [[Lab/Week 13_Lab 11\|Lab11 Formal bug hunt (bonus)]] |
+| 14 | [[Week 14\|APR I (Innovus)]] | [[Lab/Week 14_Lab 12\|Lab12 APR of Lab05]] |
+| 15 | [[Week 15\|APR II: power, IR drop]] | [[Lab/Week 15_Lab 13\|Lab13 IR drop]] · [[HW/Week 15_Final Project\|Final Project: 16-bit CPU]] |
+
+## 2. How the course works
+| Item | Detail |
 |---|---|
-| 課名 | 積體電路設計實驗 Integrated Circuit Design Laboratory（俗稱 IClab） |
-| 開課 | 陽明交大 電子研究所，永久課號 EEIE30041（舊 IEE5712） |
-| 授課 | 李鎮宜教授（少數學期為張錫嘉教授）；實際上課多由助教講解 |
-| 製程 / 工具 | UMC 0.18 µm（U18）、VCS、Verdi/nWave、Design Compiler、PrimeTime、SuperLint/nLint、Memory Compiler、JasperGold、Innovus |
-| 規模 | 12～13 個每週 Lab + 期中 / 期末 Project + 上機考（OT）+ 期中 / 期末筆試 + Bonus |
-| 名聲 | 交大「王牌課」，以作業量極大、PPA 排名競爭著稱 |
+| Lab cycle | Released Wednesday; **1st demo** next Monday noon (100 %), **2nd demo** Wednesday noon (×0.7); a late 3rd demo gives a small pass score |
+| Lab score | Usually **70 % function + 30 % performance rank** (linear from 1st to last) |
+| Performance formulas | Area · Area × Latency · Area × Latency × Cycle · Power² × Area × Latency … (each lab differs) |
+| Other parts | Online test (3 h on-site), midterm and final projects, two written exams, bonus |
+| Folder flow per lab | `00_TESTBED` → `01_RTL` → `02_SYN` → `03_GATE` → `04_MEM` → `05_APR` → `06_POST` → `09_SUBMIT` |
 
-### 評分機制（各屆大致相同）
+![NYCU_ICLAB_W1_flow_folders|800](HW/Picture/NYCU_ICLAB_W1_flow_folders.png)
 
-- 每週三公布 Lab，**隔週一中午前**通過所有測資算 **1de**；週三中午前算 **2de**，分數打 **7 折**；學期末還有 3de（通過約給 40 分）。
-- Lab 分數 = **功能正確 70 分** + **效能排名 30 分**（第一名 30、最後一名 0，線性遞減）。
-- 效能公式每個 Lab 不同，常見：`Area`、`Area × Latency`、`Area × Latency × CycleTime`、`Area² × Latency × CT`。
-- 前兩個 Lab 有助教給的 PATTERN，之後通常要自己寫 testbench（PATTERN）。
-- 配分範例（2024 Fall）：Lab01–12 各 5%、Bonus 3%、OT 5%、MP 10%、FP 10%、期中 / 期末筆試各 8%。
+## 3. Labs in other semesters
+| Lab slot | 2023 Fall (these notes) | Topic that stays the same every year |
+|---|---|---|
+| Lab01 | Supper MOSFET Calculator | Pure combinational, area only |
+| Lab02 | Calculation on the Coordinates | FSM + hardware sharing |
+| Lab03 | AXI-SPI DataBridge (PATTERN) | Write your own testbench |
+| Lab04 | Siamese NN (IEEE-754 DesignWare) | Floating point + pipelining |
+| Lab05 | Convolution / transposed conv | SRAM from Memory Compiler |
+| Lab06 | Huffman code + soft IP | `generate` / parameterized IP |
+| MP | Maze Router (AXI4 DRAM + SRAM) | DRAM over AXI4 |
+| Lab07 | PRNG across clock domains | CDC (handshake + async FIFO) |
+| Lab08 | Low-power SNN | Clock gating + SEC |
+| Lab09–11 | Tea House design / verification / formal | SystemVerilog series |
+| Lab12–13 | APR I / II | Innovus + IR drop |
+| FP | 16-bit CPU | CPU + cache + APR |
 
-### 每個 Lab 的標準資料夾（設計流程）
+## 4. Resources
+### Student repos
+| Semester | Repo | Best for |
+|---|---|---|
+| 2024 Fall ★ | [BoooC/NYCU_ICLAB_2024_FALL](https://github.com/BoooC/NYCU_ICLAB_2024_FALL) | Per-lab tips and performance numbers; `Design_Tips/`; a PATTERN template |
+| 2024 Fall | [kevin861222/NYCU-ICLAB-2024-Autumn](https://github.com/kevin861222/NYCU-ICLAB-2024-Autumn) | Final Project design notes |
+| 2024 Spring ★ | [kevin861222/NYCU-ICLAB-2024-Spring](https://github.com/kevin861222/NYCU-ICLAB-2024-Spring) | Complete course guide; gate-sim violation fixes |
+| 2024 Spring ★ | [therealczr15/NYCU_ICLAB_2024S](https://github.com/therealczr15/NYCU_ICLAB_2024S) | Code / spec / pattern per lab; MP best-code slides |
+| 2023 Fall ★ | [HsuChiChen/nycu-iclab-2023-fall](https://github.com/HsuChiChen/nycu-iclab-2023-fall) | **Unencrypted 2023 Fall material** (source of these notes); per-lab version history |
+| 2023 Fall | [supojui/NYCU-ICLAB-2023-FALL](https://github.com/supojui/NYCU-ICLAB-2023-FALL) | Study strategy, lab rules |
+| 2023 Fall | [NCTUTHEBEST/ICLAB_2023_FALL](https://github.com/NCTUTHEBEST/ICLAB_2023_FALL) | Difficulty rating per lab |
+| 2023 Spring ★ | [hankshyu/ICLab-2023](https://github.com/hankshyu/ICLab-2023) | Best course introduction; past exams |
+| 2023 Spring | [ericlee310quark/Spring_2023_NYCU_ICLAB](https://github.com/ericlee310quark/Spring_2023_NYCU_ICLAB) | Practice + exercise per week; scripts |
+| 2022 Spring | [SkylerYCW/NCTU_2022_Spring_ICLab](https://github.com/SkylerYCW/NCTU_2022_Spring_ICLab), [Justin5567/ICLab](https://github.com/Justin5567/ICLab) | Older topics |
+| 2021 Spring ★ | [mirkat1206/2021_Spring_NCTU_ICLAB](https://github.com/mirkat1206/2021_Spring_NCTU_ICLAB) | Medium article per lab |
+| Tool | [ChunChih3310/Ultra-Synthesis-Automation-and-Gate-Level-Integration](https://github.com/ChunChih3310/Ultra-Synthesis-Automation-and-Gate-Level-Integration) | Sweep cycle time automatically (synthesis + gate sim) |
+- Most other repos' PDFs are password-protected; `clone_repos.ps1` clones the recommended repos (`-All` for every one, `-Target` to keep them out of OneDrive).
 
-```
-00_TESTBED   TESTBED.v、PATTERN.v、測資（input/output txt）
-01_RTL       RTL 模擬（VCS）＋ Verdi 看波形
-02_SYN       邏輯合成（Design Compiler, syn.tcl），產生 netlist 與 SDF；08_check 檢查 latch
-03_GATE      Gate-level simulation（帶 SDF 延遲）
-04_MEM       Memory Compiler 產生的 SRAM（.v/.db/.lib/.lef，含 WC/BC/TC）
-05_APR       Innovus 自動佈局繞線（floorplan → powerplan → place → CTS → route）
-06_POST      Post-layout simulation
-09_SUBMIT    打包繳交
-```
+### Written notes
+- HackMD, IC Lab 2025 lecture notes (Lec01–13, Chinese): <https://hackmd.io/@Jaychao2099/ic>
+- Medium, mirkat's per-lab notes (2021 Spring): <https://medium.com/mirkat-x-blog/iclab-%E4%BA%A4%E5%A4%A7%E4%BF%AE%E8%AA%B2%E5%BF%83%E5%BE%97-b60f272c2f32>
+- HackMD, first-person IClab diary (2023 Fall): <https://hackmd.io/FbNrIAjwT6OjHxTB4Xd1_Q>
+- NTHU has a different "ICLab" (EE4292) with a similar flow: [kerryliukk/NTHU-ICLAB](https://github.com/kerryliukk/NTHU-ICLAB)
 
-這個流程跟 UW EE 525 的 Hammer flow（`make syn` → `make par` → `make drc/lvs` → `sim-par`）是同一件事，只是工具不同（DC vs. Genus）。
+## 5. Studying at home without commercial EDA
+| Stage | Course tool | Open-source substitute |
+|---|---|---|
+| RTL sim + waves | VCS + Verdi | Icarus Verilog / Verilator + GTKWave or Surfer |
+| Lint | SuperLint | `verilator --lint-only -Wall` |
+| Synthesis | Design Compiler | Yosys + SKY130 / IHP liberty |
+| STA | PrimeTime | OpenSTA |
+| SRAM | Memory Compiler | OpenRAM / PDK SRAM macros |
+| APR + IR drop | Innovus | OpenROAD / OpenLane (LibreLane) |
+| Formal | JasperGold | SymbiYosys (SVA subset) |
+| SV verification | VCS | Verilator 5 (most SV; full covergroups need a commercial simulator) |
 
----
-
-## 本資料夾的檔案
-
-| 檔案 | 內容 |
-|---|---|
-| [01_課程架構與歷年題目.md](01_課程架構與歷年題目.md) | 每週授課主題，以及 2021S～2025F 七屆的 Lab 題目對照表 |
-| [02_各Lab重點筆記.md](02_各Lab重點筆記.md) | 以 Lab 主題分類：學什麼、歷年題目、前人的解題思路與優化技巧 |
-| [03_設計技巧與除錯.md](03_設計技巧與除錯.md) | RTL / 合成 / Gate-sim / SRAM / APR / CDC / Low-power 的通用技巧，以及 03 gate-sim 出錯的排查 |
-| [04_資源索引.md](04_資源索引.md) | 歷屆 GitHub repo、HackMD、Medium 筆記連結，以及每個 repo 適合看什麼 |
-| [05_在家自學路線.md](05_在家自學路線.md) | 沒有學校 EDA 授權時，用開源工具練這些 Lab 的方法，以及跟 UW EE 525 的對應 |
-| `clone_repos.ps1` | 一鍵把推薦的 repo clone 到 `repos\` 子資料夾（PowerShell） |
-
-### 關於講義與題目 PDF
-
-歷屆學生的 repo 裡大多附了講義和 Lab spec 的 PDF，但**多數有密碼保護**（老師不希望外流）。這份整理沒有複製任何 PDF，只摘要學生公開的心得與技巧並附上連結。執行 `clone_repos.ps1` 可以拿到各 repo 原始內容。
-
----
-
-## 建議閱讀順序
-
-1. 先看 `01`，了解一學期的主題順序。
-2. 挑一屆當主線（推薦 **2024 Fall / BoooC**：每個 Lab 都有詳細 README、Tips 與效能數據）。
-3. 每做一個 Lab 前看 `02` 對應段落，做完再看 `03` 的通用技巧。
-4. 用 `05` 的開源工具流程實際寫 RTL + PATTERN。
+**Practice order:** Lab01–02 (warm-up) → Lab03 PATTERN (testbench skills) → Lab04 pipeline → Lab05 SRAM → MP (AXI4) → Lab07 CDC → Lab08 clock gating → APR of Lab05 with OpenROAD → FP CPU.
+**Method:** read only the spec, write RTL and a Python golden model, verify, synthesize, record area/timing; compare with past students' numbers (relative improvement only; the PDK differs); read their code last.
+**Before the course:** Verilog as muscle memory (HDLBits), basic SystemVerilog, Python for test data, shell + tmux for long runs, Linux; concepts from VLSI, logic design, computer architecture.
