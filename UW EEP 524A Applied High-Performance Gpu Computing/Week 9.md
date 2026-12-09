@@ -1,6 +1,6 @@
 # Week 9 – Tensor Cores on the Turing T4: mma.sync, Fragments, ldmatrix
 
-> **Lecture 9 (Tue Dec 1, 2026).** The last new technical topic usable in the project. Tensor cores compute a whole small matrix product per **warp instruction**. The lecture builds up from one `mma.sync` issued by one warp, through the per-lane **fragment layout**, to a progression of five GEMM kernels (v1 hand-loaded → v5 production-style 128 × 128 tiles), and ends with what it takes to use them in the ResNet-18 engine (tier T4, FP16 category; [[Final Project]]). Lecture 10 (FlashAttention, Mamba selective scan) is not needed for the project.
+> **Lecture 9 (Tue Dec 1, 2026).** The last new technical topic usable in the project. Tensor cores compute a whole small matrix product per **warp instruction**. The lecture builds up from one `mma.sync` issued by one warp, through the per-lane **fragment layout**, to a progression of five GEMM kernels (v1 hand-loaded → v5 production-style 128 × 128 tiles), and ends with what it takes to use them in the ResNet-18 engine (tier T4, FP16 category; [[Final Project]]). Lecture 10 (FlashAttention, Mamba selective scan; [[Week 10]]) is not needed for the project.
 >
 > **Logistics**
 > - Leaderboard updated: T0, T1 and T2 entries now posted. Presentation time slots finalized (on the course website under Files).

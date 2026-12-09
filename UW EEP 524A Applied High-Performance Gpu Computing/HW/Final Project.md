@@ -15,6 +15,7 @@
 | Fri 11/27 | Presentation slot sign-up; final cut-off for late homework | ✗ |
 | 11/22 – 12/15 | Tier 1+ submissions (any time, resubmit to improve) | – |
 | Sun 12/6 | **Design specification** (spec said 12/2; moved to 12/4 in L8, then 12/6 in L9) | ✓ |
+| Fri 12/11, Sun 12/13 | Leaderboard updates (L10); final board Tue night / Wed after the freeze | – |
 | **Tue 12/15, 5:00 PM** | **Leaderboard freeze = final code** (last valid submission is graded) | ✗ |
 | Tue 12/15 – Thu 12/17 | Team presentations, 6:30–8:45 PM, **10 min + 5 min Q&A** | ✗ |
 | Thu 12/17, 11:59 PM | **Final report** with code analysis | ✗ |
@@ -73,6 +74,15 @@ Every conv = one GEMM: out[M × N] = A[M × K] · Wᵀ with **M = B·OH·OW, N =
 | Final code | last valid submission before the freeze |
 | Presentation | kernel designs, tier-by-tier images/s and fraction of roofline, NCU evidence, problems and fixes, "one more week" |
 | Final report | each kernel's design, NCU reports / rooflines per kernel per tier, ablation table tier → images/s, per-layer time before/after, remaining gap to the roofline, which kernels are still the starter's, final work breakdown |
+
+**Lecture 10 clarification** ([[Week 10]]): the report is a written, formatted version of the talk.
+| Item | Presentation | Report |
+|---|---|---|
+| Tiers | discuss each tier submitted | **manifest of all tiers + kernel source file names** |
+| Code review | kernel design / structure, key code sections | same + **strengths and what could be improved** |
+| Optimization | NCU results; metrics that **guided** each change and **confirmed** the gain (occupancy, bank conflicts, global loads, sectors/request) | same |
+| Challenges | solved → how; unsolved → outcome / status | same + anything not covered in the talk |
+- Staff will inspect the fastest kernels to verify the declared tier. No FP16 entries had been seen as of L10.
 
 ## 7. Profiling Protocol
 - Release build with `-lineinfo`; run Nsight Compute **as Administrator**; debug set, batch 8 for per-layer checks.
